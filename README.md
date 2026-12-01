@@ -91,7 +91,7 @@
 | **Subfolder** | A name stored in the caption of each entry (no extra channel is created) |
 | **Entry (code)** | A document message holding the code file, with a `#tc` caption that stores the title, language, tags, subfolder and time |
 | **Several solutions** | Stored inside the one code file, separated by a marker line |
-| **Entry (question)** | An optional text message tagged `#tcq` with the question |
+| **Entry (question)** | An optional text message tagged `#tcq` with the question. A long question continues in more messages tagged `#tcq <id>~2`, `#tcq <id>~3` and so on |
 | **Entry (screenshots)** | An optional photo or album tagged `#tci` |
 
 When you open a folder, Telecloud reads the messages inside that channel and rebuilds its entries from them. Each folder's entries are loaded once and kept in memory while the app is open, so going back to a folder you already opened is instant.
@@ -130,7 +130,8 @@ Open the Bin with the **Bin** button on the home page. For each item you can:
 *   **PIN lock**: After your first sign-in you create a 6-digit PIN. Telecloud creates a private channel called **Private PIN for Tele Cloud** in your own Telegram (once) and saves a scrambled hash of the PIN there, never the PIN itself. On a new device you sign in with your login code and then enter the same PIN, so you create it only once. Every time you open the app on a device, it asks for the PIN first and checks it on the device. Do not delete or edit that channel.
 *   **Wrong PINs**: After 3 wrong PINs you must wait (30 seconds, doubling each time, up to 1 hour). After 10 wrong PINs the saved login is deleted and you are signed out.
 *   **Screenshots**: Shrunk to at most 1600 px and sent as JPEG before upload.
-*   **Questions**: Text longer than about 3,900 characters is cut.
+*   **Questions**: A long question (for example a big Toph contest passage) is split into several Telegram messages of about 3,800 characters each and joined again when you open the entry, so nothing is cut. The limit is about 150,000 characters per question.
+*   **Links**: Each entry can have up to 5 links (for example the Toph problem page), one per line. They are saved in the entry's caption, shown in the side panel of the viewer as clickable links, and found by the search box.
 
 > [!WARNING]
 > Anyone with access to your browser profile can use your Telegram session. Only sign in on devices you own. A 6-digit PIN is a convenience lock, not strong protection against someone who has copied your browser data, so choose a PIN that is hard to guess and keep your device locked.
