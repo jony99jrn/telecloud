@@ -1,2247 +1,575 @@
-import './styles.css';
-import * as tg from './telegram.js';
-import { highlightLines } from './highlight.js';
-import { splitSolutions, joinSolutions } from './solutions.js';
-
-/* ---------- tiny helpers ---------- */
-
-const app = document.getElementById('app');
-const esc = (s) =>
-  String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const $ = (sel, root = document) => root.querySelector(sel);
-
-const I = {
-  logo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>',
-  enter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h11M11 7l5 5-5 5M20 5v14"/></svg>',
-  key: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/></svg>',
-  lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>',
-  phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',
-  hash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16"/></svg>',
-  eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
-  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
-  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
-  copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6a2 2 0 012-2h9"/></svg>',
-  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
-  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>',
-  up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V6M6 12l6-6 6 6M5 20h14"/></svg>',
-  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
-  ext: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/></svg>',
-  github: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.4c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.95.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.83 1.18 3.09 0 4.42-2.7 5.4-5.27 5.68.41.36.78 1.06.78 2.13v3.16c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></svg>',
-  download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>',
-  android: '<svg viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M7 8a5 5 0 0 1 10 0zM9.6 6.2a.6.6 0 1 0 1.2 0 .6.6 0 1 0-1.2 0zM13.2 6.2a.6.6 0 1 0 1.2 0 .6.6 0 1 0-1.2 0z"/><path d="M7 9h10v8a1.5 1.5 0 0 1-1.5 1.5H15V21a1.2 1.2 0 0 1-2.4 0v-2.5h-1.2V21a1.2 1.2 0 0 1-2.4 0v-2.5h-.5A1.5 1.5 0 0 1 7 17zM5 9.5a1.1 1.1 0 0 1 2.2 0v5a1.1 1.1 0 0 1-2.2 0zM16.8 9.5a1.1 1.1 0 0 1 2.2 0v5a1.1 1.1 0 0 1-2.2 0z"/><path d="M9 2.6l1.1 1.5M15 2.6l-1.1 1.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>',
-  folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2.5 2.5 0 015.5 5H9l2 2.5h7.5A2.5 2.5 0 0121 10v7.5a2.5 2.5 0 01-2.5 2.5h-13A2.5 2.5 0 013 17.5z"/></svg>',
-  dots: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="19" r="1.9"/></svg>',
-  chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
-  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/></svg>',
-  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg>',
-  user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0116 0"/></svg>',
-  at: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 006 0v-1a10 10 0 10-4 8"/></svg>',
-  shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>',
-  out: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h4a2 2 0 012 2v12a2 2 0 01-2 2h-4M10 8l-4 4 4 4M6 12h11"/></svg>',
-  help: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-.9.6-1.5 1.1-1.5 2.3M12 17h.01"/></svg>',
-};
-
-function toast(msg, ms = 2200) {
-  const t = $('#toast');
-  t.textContent = msg;
-  t.classList.add('show');
-  clearTimeout(toast.t);
-  if (ms > 0) toast.t = setTimeout(() => t.classList.remove('show'), ms);
+:root {
+  --ink: #0e1a24;
+  --muted: #55646f;
+  --blue: #2f73c4;
+  --card: rgba(255, 255, 255, 0.58);
+  --card-border: rgba(255, 255, 255, 0.85);
+  --field: rgba(214, 232, 244, 0.7);
+  --dark-1: #272a31;
+  --dark-2: #101216;
+  --radius: 24px;
+  --code-size: 15px;
 }
 
-function hideToast() {
-  clearTimeout(toast.t);
-  $('#toast').classList.remove('show');
+* { box-sizing: border-box; }
+html { background: #b5dcf4; -webkit-text-size-adjust: 100%; }
+html, body { margin: 0; min-height: 100%; }
+body { overflow-x: hidden; min-height: 100vh; min-height: 100dvh; }
+body {
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--ink);
+  background: linear-gradient(180deg, #86c3ee 0%, #b5dcf4 28%, #e3f2fb 62%, #ffffff 100%) no-repeat;
+  background-size: 100% 100%;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: inherit; text-decoration: none; }
+svg { display: block; }
+[hidden] { display: none !important; }
+
+/* ---------- shell ---------- */
+.shell {
+  max-width: none; width: 100%; margin: 0 auto;
+  padding: calc(28px + env(safe-area-inset-top)) calc(clamp(28px, 4vw, 72px) + env(safe-area-inset-right)) calc(80px + env(safe-area-inset-bottom)) calc(clamp(28px, 4vw, 72px) + env(safe-area-inset-left));
+}
+.narrow { max-width: 780px; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 17px; }
+.logo {
+  width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center;
+  background: linear-gradient(180deg, var(--dark-1), var(--dark-2)); color: #fff;
+}
+.logo svg { width: 18px; height: 18px; }
+.top-actions { display: flex; align-items: center; gap: 10px; }
+.dl-btn {
+  position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 11px;
+  border-radius: 20px; font-size: 14px; font-weight: 700; white-space: nowrap; color: #fff;
+  background: linear-gradient(180deg, var(--dark-1), var(--dark-2)); box-shadow: 0 6px 14px rgba(10, 20, 30, 0.22);
+  -webkit-tap-highlight-color: transparent;
+}
+.dl-btn svg { width: 20px; height: 20px; flex: none; }
+.dl-btn:active, .apk-card:active { transform: scale(0.97); }
+.dl-btn::after, .apk-card::after {
+  content: ''; position: absolute; top: 0; bottom: 0; left: -60%; width: 40%; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.22), transparent); transform: skewX(-18deg);
+  animation: apk-shine 4.5s ease-in-out infinite;
+}
+@keyframes apk-shine { 0%, 55% { left: -60%; } 100% { left: 130%; } }
+@keyframes apk-nudge { 0%, 100% { transform: translateY(-1px); } 50% { transform: translateY(2px); } }
+@media (max-width: 340px) { .dl-btn { padding: 0; width: 40px; justify-content: center; } .dl-btn span { display: none; } }
+@media (prefers-reduced-motion: reduce) { .dl-btn::after, .apk-card::after, .apk-go svg { animation: none; } }
+.pill {
+  display: inline-flex; align-items: center; gap: 9px; padding: 10px 18px; border-radius: 999px;
+  background: rgba(228, 243, 252, 0.85); border: 1px solid var(--card-border); font-size: 14px; font-weight: 500;
+}
+.pill .short { display: none; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: #17a45a; }
+.pill-btn {
+  padding: 12px 20px; border-radius: 999px; border: 1px solid var(--card-border);
+  background: rgba(255, 255, 255, 0.8); font-weight: 600; cursor: pointer; font-size: 14px;
+}
+.pill-btn:hover { background: #fff; }
+
+/* ---------- buttons ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px; cursor: pointer;
+  border: 0; border-radius: 16px; padding: 14px 22px; font-weight: 600; font-size: 15px;
+  background: linear-gradient(180deg, var(--dark-1), var(--dark-2)); color: #fff;
+  box-shadow: 0 10px 22px rgba(10, 20, 30, 0.22);
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+@media (hover: hover) { .btn:hover { transform: translateY(-1px); } }
+.btn:active { transform: translateY(0); }
+.btn[disabled] { opacity: 0.55; cursor: progress; transform: none; pointer-events: none; }
+.btn svg { width: 18px; height: 18px; }
+.btn-light {
+  background: #fff; color: var(--ink); box-shadow: 0 4px 14px rgba(40, 80, 120, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+}
+.btn-small { padding: 11px 18px; border-radius: 13px; font-size: 14px; box-shadow: none; }
+.btn-full { width: 100%; }
+.link-btn { background: none; border: 0; cursor: pointer; color: var(--blue); font-weight: 600; padding: 8px 4px; }
+.danger { color: #b3261e; }
+
+/* ---------- login ---------- */
+.login-wrap { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-items: center; padding: 28px 18px; position: relative; overflow: hidden; }
+.login-top { justify-content: center; margin: 0 0 18px; }
+.ring { position: absolute; left: 50%; top: 50%; border: 1px solid rgba(255, 255, 255, 0.55); border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+.ring.r1 { width: 780px; height: 780px; }
+.ring.r2 { width: 1200px; height: 1200px; }
+.ring.r3 { width: 1700px; height: 1700px; }
+.login-card {
+  position: relative; width: 100%; max-width: 440px; min-width: 0; margin: 0 auto; padding: 34px 32px 28px; text-align: center;
+  background: linear-gradient(180deg, rgba(200, 238, 252, 0.95), rgba(255, 255, 255, 0.92) 55%);
+  border: 2px solid #fff; border-radius: 36px; box-shadow: 0 30px 70px rgba(40, 90, 140, 0.22);
+}
+.login-icon {
+  width: 60px; height: 60px; margin: 0 auto 16px; border-radius: 20px; background: #fff;
+  display: grid; place-items: center; box-shadow: 0 8px 20px rgba(40, 90, 140, 0.14);
+}
+.login-icon svg { width: 26px; height: 26px; }
+.login-card h1 { margin: 0 0 8px; font-size: 24px; letter-spacing: -0.02em; }
+.login-card p.lead { margin: 0 0 22px; color: var(--muted); font-size: 15px; line-height: 1.5; }
+.field {
+  display: flex; align-items: center; gap: 12px; padding: 0 16px; height: 54px; margin-bottom: 12px;
+  background: var(--field); border-radius: 16px; border: 1px solid transparent;
+}
+.field:focus-within { border-color: var(--blue); background: rgba(230, 242, 250, 0.95); }
+.field svg { width: 20px; height: 20px; color: #5b6b78; flex: none; }
+.field input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; height: 100%; font-size: 15px; }
+.field .eye { background: none; border: 0; cursor: pointer; padding: 4px; color: #5b6b78; }
+.err { color: #b3261e; font-size: 14px; margin: 4px 0 12px; line-height: 1.4; text-align: left; }
+.divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 14px; margin: 20px 0 14px; }
+.divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: rgba(120, 150, 175, 0.3); }
+.ext {
+  display: flex; align-items: center; justify-content: center; gap: 9px; height: 50px; border-radius: 16px;
+  background: #fff; font-weight: 500; box-shadow: 0 4px 14px rgba(40, 80, 120, 0.1);
+}
+.ext svg { width: 18px; height: 18px; }
+.apk-card {
+  position: relative; overflow: hidden; display: flex; align-items: center; gap: 14px; margin-top: 10px; padding: 12px 14px;
+  border-radius: 18px; text-align: left; color: #fff; background: linear-gradient(180deg, var(--dark-1), var(--dark-2));
+  box-shadow: 0 10px 22px rgba(10, 20, 30, 0.22); -webkit-tap-highlight-color: transparent;
+}
+.apk-ic { width: 46px; height: 46px; border-radius: 14px; background: rgba(255, 255, 255, 0.12); display: grid; place-items: center; flex: none; }
+.apk-ic svg { width: 28px; height: 28px; }
+.apk-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.apk-tx b { font-size: 15.5px; line-height: 1.25; }
+.apk-tx small { font-size: 12.5px; color: rgba(255, 255, 255, 0.7); }
+.apk-go { width: 38px; height: 38px; border-radius: 50%; background: #fff; color: var(--dark-2); display: grid; place-items: center; flex: none; }
+.apk-go svg { width: 18px; height: 18px; animation: apk-nudge 1.8s ease-in-out infinite; }
+.steps { display: flex; justify-content: center; gap: 7px; margin: 22px 0 10px; }
+.steps i { width: 10px; height: 10px; border-radius: 50%; background: #cbd3da; }
+.steps i.on { width: 26px; border-radius: 99px; background: #111; }
+.step-note { color: var(--muted); font-size: 14px; margin: 0; }
+.hint { color: var(--muted); font-size: 13.5px; text-align: left; margin: -2px 2px 12px; line-height: 1.45; }
+
+/* ---------- pages ---------- */
+h1.title { font-size: clamp(34px, 5vw, 46px); letter-spacing: -0.03em; margin: 34px 0 8px; }
+.sub { color: var(--muted); font-size: 17px; line-height: 1.45; margin: 0; max-width: 520px; }
+.head-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 18px; flex-wrap: wrap; }
+.searchbar {
+  display: flex; align-items: center; gap: 12px; height: 54px; padding: 0 18px; margin: 26px 0 22px; max-width: 600px;
+  background: rgba(240, 249, 255, 0.85); border: 1px solid var(--card-border); border-radius: 16px;
+}
+.searchbar svg { width: 20px; height: 20px; color: #5b6b78; }
+.searchbar input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 16px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; }
+.card {
+  background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius);
+  padding: 24px; box-shadow: 0 12px 34px rgba(50, 100, 150, 0.1); backdrop-filter: blur(8px);
+}
+.folder { display: block; min-height: 160px; position: relative; transition: transform 0.15s ease, box-shadow 0.15s ease; }
+@media (hover: hover) { .folder:hover { transform: translateY(-3px); box-shadow: 0 18px 40px rgba(50, 100, 150, 0.16); } }
+.folder h3 { overflow-wrap: anywhere; }
+.folder .row { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px; }
+.ficon { width: 50px; height: 50px; border-radius: 16px; background: #fff; display: grid; place-items: center; color: var(--blue); box-shadow: 0 6px 16px rgba(40, 90, 140, 0.12); }
+.ficon svg { width: 24px; height: 24px; }
+.ficon.big { width: 66px; height: 66px; border-radius: 22px; }
+.ficon.big svg { width: 30px; height: 30px; }
+.badge { padding: 5px 12px; border-radius: 9px; background: rgba(206, 226, 244, 0.85); color: #2563a8; font-size: 13px; font-weight: 600; }
+.folder h3 { margin: 0 0 4px; font-size: 20px; letter-spacing: -0.01em; }
+.meta { color: var(--muted); font-size: 14.5px; }
+.folder .chev { display: none; }
+.new-card {
+  display: grid; place-items: center; text-align: center; cursor: pointer; min-height: 160px; font-weight: 600;
+  border: 1.5px dashed rgba(100, 120, 140, 0.5); border-radius: var(--radius); background: rgba(240, 249, 255, 0.45);
+}
+.new-card:hover { background: rgba(240, 249, 255, 0.8); }
+.new-card b { display: block; font-size: 30px; font-weight: 400; margin-bottom: 4px; }
+.empty, .loading { color: var(--muted); padding: 34px 6px; font-size: 16px; line-height: 1.5; }
+.loading::before { content: ''; display: inline-block; width: 16px; height: 16px; margin-right: 10px; vertical-align: -3px; border-radius: 50%; border: 2px solid #9db9cf; border-top-color: transparent; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.back { display: inline-flex; align-items: center; gap: 8px; margin: 32px 0 18px; color: #25589a; font-weight: 600; }
+.back svg { width: 18px; height: 18px; }
+.folder-head { display: flex; align-items: center; gap: 18px; }
+.folder-head h1 { margin: 0 0 4px; font-size: clamp(30px, 4.5vw, 42px); letter-spacing: -0.03em; }
+.folder-head p { margin: 0; color: var(--muted); }
+.entry { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.entry:active { transform: scale(0.99); }
+.entry .row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.entry .date { color: var(--muted); font-size: 14px; }
+.entry h3 { margin: 0 0 12px; font-size: 18.5px; letter-spacing: -0.01em; line-height: 1.3; }
+.entry .actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.tag { font-size: 12.5px; padding: 3px 10px; border-radius: 99px; background: rgba(206, 226, 244, 0.6); color: #3c5972; }
+.section-title { margin: 30px 0 14px; font-size: 18px; }
+.footer-actions { margin-top: 44px; }
+
+/* ---------- new entry form ---------- */
+.form-card { padding: 30px; border-radius: 30px; margin-top: 22px; }
+.form-card label.lbl { display: block; font-weight: 600; font-size: 14px; margin: 0 0 8px; }
+.form-card label.lbl span { font-weight: 400; color: var(--muted); }
+.in, .ta, .sel {
+  width: 100%; border: 1px solid transparent; border-radius: 14px; background: var(--field); padding: 15px 16px;
+  font-size: 15px; outline: 0;
+}
+.in:focus, .ta:focus, .sel:focus { border-color: var(--blue); }
+.ta { min-height: 120px; resize: vertical; }
+.two { display: grid; grid-template-columns: 1fr 1.4fr; gap: 16px; }
+.block { margin-bottom: 22px; }
+.drop {
+  display: flex; align-items: center; gap: 16px; padding: 16px; border: 1.5px dashed rgba(100, 120, 140, 0.5);
+  border-radius: 16px; background: rgba(255, 255, 255, 0.55); flex-wrap: wrap;
+}
+.drop.over { background: rgba(220, 238, 252, 0.95); border-color: var(--blue); }
+.drop .ui { width: 46px; height: 46px; border-radius: 14px; background: #fff; display: grid; place-items: center; box-shadow: 0 4px 12px rgba(40, 90, 140, 0.12); color: var(--blue); }
+.drop .ui svg { width: 20px; height: 20px; }
+.drop .txt { flex: 1; min-width: 180px; }
+.drop .txt b { display: block; font-size: 15px; }
+.drop .txt small { color: var(--muted); font-size: 13px; }
+.thumbs { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.thumb { position: relative; width: 84px; height: 84px; border-radius: 12px; overflow: hidden; background: #dbe8f1; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
+.thumb button {
+  position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 50%; border: 0; cursor: pointer;
+  background: rgba(10, 20, 30, 0.75); color: #fff; font-size: 14px; line-height: 1; display: grid; place-items: center;
+}
+.code-in {
+  width: 100%; min-height: 520px; min-height: max(520px, 65vh); resize: vertical; border: 0; outline: 0; border-radius: 16px; padding: 18px;
+  background: #101a28; color: #e6edf6; font-family: 'JetBrains Mono', ui-monospace, Consolas, monospace; font-size: 14px; line-height: 1.6;
+  tab-size: 4; white-space: pre; overflow: auto;
+}
+.code-in::placeholder { color: #8493a6; }
+.form-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-top: 8px; }
+.form-foot small { color: var(--muted); font-size: 13.5px; }
+.form-foot .btns { display: flex; gap: 10px; }
+
+/* ---------- viewer ---------- */
+.viewer { position: fixed; inset: 0; height: 100vh; height: 100dvh; z-index: 50; display: flex; flex-direction: column; background: linear-gradient(180deg, #0f2036 0%, #0a1524 100%); color: #e6edf6; }
+.v-head { display: flex; align-items: center; gap: 12px; padding: calc(14px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) 14px calc(20px + env(safe-area-inset-left)); background: rgba(36, 58, 92, 0.55); border-bottom: 1px solid rgba(255, 255, 255, 0.07); flex-wrap: wrap; }
+.v-head .ficon { width: 42px; height: 42px; border-radius: 13px; background: rgba(255, 255, 255, 0.1); color: #cfe2f7; box-shadow: none; }
+.v-head .ficon svg { width: 20px; height: 20px; }
+.v-title { flex: 1; min-width: 160px; }
+.v-title b { display: block; font-size: 17px; }
+.v-title small { color: #a8bbd0; font-size: 13px; }
+.v-lang { padding: 5px 11px; border-radius: 9px; background: rgba(120, 180, 240, 0.18); color: #9fd0ff; font-size: 13px; font-weight: 600; }
+.v-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.vbtn { flex: none; white-space: nowrap; justify-content: center; height: 44px; padding: 0 16px; border-radius: 13px; border: 0; cursor: pointer; font-weight: 600; background: rgba(255, 255, 255, 0.13); color: #fff; display: inline-flex; align-items: center; gap: 8px; }
+.vbtn:hover { background: rgba(255, 255, 255, 0.2); }
+.vbtn.primary { background: #fff; color: #0e1a24; }
+.vbtn.sq { width: 46px; padding: 0; }
+.vbtn:focus-visible, .entry:focus-visible { outline: 3px solid #86c3ee; outline-offset: 2px; }
+.vbtn svg { width: 17px; height: 17px; }
+.v-body { flex: 1; display: flex; min-height: 0; }
+.v-code { flex: 1; min-width: 0; overflow: auto; -webkit-overflow-scrolling: touch; padding: 22px 12px calc(60px + env(safe-area-inset-bottom)) 0; font-family: 'JetBrains Mono', ui-monospace, Consolas, monospace; font-size: var(--code-size); line-height: 1.75; }
+.ln { display: flex; min-height: 1.75em; }
+.ln .no { flex: none; width: 3.4em; padding-right: 1.1em; text-align: right; color: #6b7f96; user-select: none; }
+.ln .tx { white-space: pre; }
+.c-com { color: #7f93a8; font-style: italic; }
+.c-kw { color: #7cc4ff; }
+.c-str { color: #f8c27a; }
+.c-num { color: #f08fb4; }
+.c-fn { color: #86e0b8; }
+.c-pre { color: #c7a3ff; }
+.v-side { width: min(420px, 42vw); overflow: auto; padding: 20px; background: rgba(255, 255, 255, 0.05); border-left: 1px solid rgba(255, 255, 255, 0.08); }
+.v-side h4 { margin: 0 0 8px; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: #8fa6bf; }
+.v-side p { white-space: pre-wrap; line-height: 1.6; margin: 0 0 22px; font-size: 15px; }
+.v-links { margin: 0 0 22px; }
+.v-links a { display: block; margin-bottom: 8px; color: #7cc4ff; font-size: 14px; line-height: 1.4; word-break: break-all; text-decoration: underline; }
+.v-side img { width: 100%; border-radius: 12px; margin-bottom: 12px; background: #1b2c44; min-height: 60px; }
+
+/* ---------- modal + toast ---------- */
+.modal-back { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 20px; overflow-y: auto; background: rgba(10, 25, 40, 0.38); }
+.modal { width: 100%; max-width: 420px; background: #fff; border-radius: 26px; padding: 26px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.3); }
+.modal h3 { margin: 0 0 6px; font-size: 20px; }
+.modal p { margin: 0 0 16px; color: var(--muted); font-size: 14.5px; }
+.modal .btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+.toast {
+  position: fixed; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom)); z-index: 100; transform: translate(-50%, 30px); opacity: 0; pointer-events: none;
+  background: #14181d; color: #fff; padding: 12px 20px; border-radius: 14px; font-size: 14.5px; font-weight: 500;
+  transition: opacity 0.2s ease, transform 0.2s ease; max-width: 90vw; text-align: center;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- large desktop ---------- */
+@media (min-width: 1100px) {
+  .grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+  .v-side { width: min(460px, 36vw); }
+  .v-code { padding-left: 8px; }
+  .form-card { padding: 36px; }
 }
 
-function fmtDate(ts) {
-  return new Date(ts)
-    .toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })
-    .replace(/\b(am|pm)\b/, (m) => m.toUpperCase());
+/* ---------- tablets and small laptops ---------- */
+@media (max-width: 1000px) {
+  .shell { padding-left: calc(22px + env(safe-area-inset-left)); padding-right: calc(22px + env(safe-area-inset-right)); }
+  .v-side { width: min(340px, 40vw); }
 }
 
-const fmtDay = (ts) => new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-const REPO_URL = 'https://github.com/jony99jrn/telecloud';
-
-const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-const CODE_EXT = /\.(c|h|cpp|hpp|cc|cxx|java|py|js|jsx|ts|tsx|html|css|sql|cs|go|rs|php|kt|swift|rb|sh|bat|asm|json|xml|yml|yaml|txt|md|csv)$/i;
-const CODE_ACCEPT = '.c,.h,.cpp,.hpp,.cc,.java,.py,.js,.jsx,.ts,.tsx,.html,.css,.sql,.cs,.go,.rs,.php,.kt,.swift,.rb,.sh,.bat,.asm,.json,.xml,.yml,.yaml,.txt,.md,.csv';
-
-// Which language an entry gets for a code file, by its extension.
-function langOfFile(name) {
-  const ext = (name.split('.').pop() || '').toLowerCase();
-  if (ext === 'c' || ext === 'h') return 'C';
-  if (['cpp', 'hpp', 'cc', 'cxx'].includes(ext)) return 'C++';
-  if (ext === 'java') return 'Java';
-  if (ext === 'py') return 'Python';
-  if (ext === 'js' || ext === 'ts' || ext === 'jsx' || ext === 'tsx') return 'JavaScript';
-  if (ext === 'sql') return 'SQL';
-  if (ext === 'html' || ext === 'css') return 'HTML/CSS';
-  return 'Other';
-}
-
-const BADGE = { C: 'C', 'C++': 'C++', Java: 'Java', Python: 'Py', JavaScript: 'JS', SQL: 'SQL', 'HTML/CSS': 'HTML', Other: 'Txt' };
-
-// Accepts text or a promise of text. Returns true if the text reached the clipboard.
-async function copyText(src) {
-  // A promise inside ClipboardItem keeps the tap permission while a long download finishes
-  if (typeof src !== 'string' && navigator.clipboard && window.ClipboardItem) {
-    try {
-      await navigator.clipboard.write([
-        new ClipboardItem({ 'text/plain': Promise.resolve(src).then((t) => new Blob([t], { type: 'text/plain' })) }),
-      ]);
-      return true;
-    } catch (e) {
-      /* try the next way */
-    }
+/* ---------- phones ---------- */
+@media (max-width: 700px) {
+  .shell {
+    padding: calc(18px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(70px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
   }
-  const text = await Promise.resolve(src);
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch (e) {
-    /* try the old way */
-  }
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.setAttribute('readonly', '');
-  ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;';
-  document.body.appendChild(ta);
-  ta.focus();
-  ta.select();
-  ta.setSelectionRange(0, text.length);
-  let ok = false;
-  try {
-    ok = document.execCommand('copy');
-  } catch (e) {
-    ok = false;
-  }
-  ta.remove();
-  return ok;
+  .topbar { flex-wrap: nowrap; }
+  .brand { font-size: 16px; min-width: 0; white-space: nowrap; }
+  .top-actions { gap: 8px; flex: none; }
+  .pill .long { display: none; }
+  .pill .short { display: inline; }
+  .pill { padding: 9px 14px; font-size: 13px; }
+  /* Sign out stays reachable on phones (it used to be hidden) */
+  .pill-btn.so { display: inline-flex; align-items: center; padding: 9px 14px; font-size: 13px; min-height: 38px; }
+  h1.title { margin: 24px 0 6px; font-size: 32px; }
+  .sub { font-size: 15.5px; }
+  .head-row { align-items: stretch; }
+  .head-row .btn { width: 100%; min-height: 50px; }
+  .searchbar { margin: 18px 0 16px; height: 50px; max-width: none; }
+  .grid { grid-template-columns: 1fr; gap: 12px; }
+  .card { padding: 18px; }
+  .folder { min-height: 0; display: flex; align-items: center; gap: 16px; padding: 14px 18px 14px 14px; border-radius: 22px; }
+  .folder .row { margin: 0; }
+  .folder .badge { display: none; }
+  .folder .info { flex: 1; min-width: 0; }
+  .folder h3 { font-size: 18px; }
+  .folder .chev { display: block; color: #3a4a57; }
+  .folder .chev svg { width: 20px; height: 20px; }
+  .new-card { min-height: 84px; }
+  .back { margin: 22px 0 14px; padding: 6px 0; }
+  .folder-head { gap: 14px; }
+  .ficon.big { width: 54px; height: 54px; border-radius: 18px; }
+
+  /* inputs: 16px stops Android/iOS from zooming the page on focus */
+  .in, .ta, .sel, .field input, .searchbar input, .code-in { font-size: 16px; }
+  .in, .sel { min-height: 50px; }
+  .two { grid-template-columns: 1fr; gap: 12px; }
+  .form-card { padding: 18px; border-radius: 24px; }
+  .code-in { min-height: 420px; min-height: max(420px, 60vh); font-size: 14px; padding: 14px; }
+  .form-foot { flex-direction: column; align-items: stretch; }
+  .form-foot .btns { width: 100%; }
+  .form-foot .btns .btn { flex: 1; min-height: 50px; }
+  .drop { padding: 14px; }
+
+  .login-wrap { padding: calc(20px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom)); }
+  .login-card { padding: 28px 20px 22px; border-radius: 30px; }
+  .ring.r1 { width: 560px; height: 560px; }
+  .ring.r2, .ring.r3 { display: none; }
+
+  /* viewer: code on top, notes below */
+  .v-head { padding: calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 10px calc(12px + env(safe-area-inset-left)); gap: 10px; }
+  .v-title { min-width: 0; flex-basis: calc(100% - 60px); }
+  .v-title b { font-size: 16px; overflow-wrap: anywhere; }
+  .v-btns { width: 100%; }
+  .v-btns { gap: 8px; flex-wrap: wrap; }
+  .v-btns .vbtn { height: 46px; padding: 0 14px; }
+  .v-btns .vbtn.sq { width: 48px; padding: 0; }
+  .v-btns .vbtn.grow { flex: 1 1 0; min-width: 0; }
+  .v-body { flex-direction: column; }
+  .v-code { line-height: 1.7; padding-top: 14px; }
+  .v-side { width: auto; max-height: 42vh; max-height: 42dvh; border-left: 0; border-top: 1px solid rgba(255, 255, 255, 0.1); padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+  .ln .no { width: 2.8em; padding-right: 0.8em; }
+
+  /* modals become bottom sheets on phones */
+  .modal-back { place-items: end center; padding: 0; }
+  .modal { max-width: none; border-radius: 26px 26px 0 0; padding: 22px 20px calc(22px + env(safe-area-inset-bottom)); }
+  .modal .btns .btn { flex: 1; min-height: 48px; }
+  .modal .in { font-size: 16px; }
+  .toast { bottom: calc(20px + env(safe-area-inset-bottom)); }
 }
 
-
-/* ---------- download code files ---------- */
-
-// A file name made from the entry title: characters that Windows or Android do not allow are removed.
-function safeFileName(s) {
-  const clean = String(s || '')
-    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/^\.+/, '')
-    .slice(0, 100)
-    .trim();
-  return clean || 'code';
+@media (max-width: 380px) {
+  .brand { font-size: 15px; }
+  .pill { padding: 8px 10px; }
+  .pill-btn.so { padding: 8px 10px; }
+  h1.title { font-size: 28px; }
 }
 
-// The question of an entry, written as a comment in the language of the code, so the file still
-// compiles or runs. Returns "" when the entry has no question.
-function questionComment(question, lang) {
-  const q = String(question || '').replace(/\r\n/g, '\n').trim();
-  if (!q) return '';
-  const lines = q.split('\n');
-  if (lang === 'Python') return ['# Question:', ...lines.map((l) => ('# ' + l).trimEnd())].join('\n') + '\n\n';
-  if (lang === 'SQL') return ['-- Question:', ...lines.map((l) => ('-- ' + l).trimEnd())].join('\n') + '\n\n';
-  if (lang === 'HTML/CSS') return `<!--\nQuestion:\n${q.replace(/-->/g, '-- >')}\n-->\n\n`;
-  if (lang === 'Other') return `Question:\n${q}\n\n`;
-  // C, C++, Java, JavaScript: a block comment ("*/" inside the question is split so it cannot end the comment early)
-  return `/*\n * Question:\n${lines.map((l) => (' * ' + l.replace(/\*\//g, '* /')).trimEnd()).join('\n')}\n */\n\n`;
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation-duration: 0.01ms !important; }
+}
+.v-btns .vbtn.primary.grow { flex: 1 0 auto; min-width: 96px; }
+/* edit feature polish */
+.entry .actions { flex-wrap: nowrap; }
+.entry .actions .btn { flex: 1 1 0; min-width: 0; padding-left: 10px; padding-right: 10px; gap: 6px; white-space: nowrap; }
+.thumb .loading { padding: 0; width: 100%; height: 100%; display: grid; place-items: center; font-size: 0; }
+.thumb .loading::before { margin: 0; }
+
+/* ---------- profile icon + profile page ---------- */
+.avatar {
+  width: 44px; height: 44px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; flex: none;
+  background: linear-gradient(180deg, var(--dark-1), var(--dark-2)); color: #fff; font-weight: 700; font-size: 15px;
+  border: 2px solid #fff; box-shadow: 0 6px 16px rgba(40, 90, 140, 0.22);
+}
+.avatar img, .pf-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.avatar svg { width: 22px; height: 22px; }
+.avatar:focus-visible { outline: 3px solid #86c3ee; outline-offset: 2px; }
+@media (hover: hover) { .avatar:hover { transform: translateY(-1px); } }
+.pf-card { padding: 32px 28px 26px; border-radius: 30px; }
+.pf-head { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; margin-bottom: 24px; }
+.pf-photo {
+  width: 104px; height: 104px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; margin-bottom: 8px;
+  background: linear-gradient(180deg, var(--dark-1), var(--dark-2)); color: #fff; font-size: 36px; font-weight: 700;
+  border: 3px solid #fff; box-shadow: 0 12px 28px rgba(40, 90, 140, 0.25);
+}
+.pf-photo svg { width: 46px; height: 46px; }
+.pf-head h1 { margin: 0; font-size: 26px; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.pf-user { color: var(--muted); font-size: 15px; margin-bottom: 8px; }
+.pf-rows { display: grid; gap: 10px; margin-bottom: 22px; }
+.pf-row { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 18px; background: rgba(255, 255, 255, 0.7); }
+.pf-ic { width: 40px; height: 40px; border-radius: 13px; background: #fff; display: grid; place-items: center; flex: none; color: var(--blue); box-shadow: 0 4px 12px rgba(40, 90, 140, 0.1); }
+.pf-ic svg { width: 20px; height: 20px; }
+.pf-tx { flex: 1; min-width: 0; }
+.pf-tx small { display: block; color: var(--muted); font-size: 13px; margin-bottom: 2px; }
+.pf-tx b { font-size: 15.5px; font-weight: 600; overflow-wrap: anywhere; }
+.pf-tx i { font-style: normal; font-weight: 400; color: var(--muted); }
+.pf-copy { width: 40px; height: 40px; border: 0; border-radius: 12px; background: rgba(206, 226, 244, 0.7); cursor: pointer; display: grid; place-items: center; color: #25589a; flex: none; }
+.pf-copy svg { width: 18px; height: 18px; }
+.pf-out { height: 52px; border-radius: 16px; }
+.pf-src { height: 52px; border-radius: 16px; margin-bottom: 10px; text-decoration: none; gap: 10px; }
+.pf-src svg { width: 20px; height: 20px; }
+.pf-note { color: var(--muted); font-size: 13.5px; text-align: center; margin: 12px 0 0; line-height: 1.45; }
+
+/* ---------- API key guide (login step 1) ---------- */
+.ext-guide { width: 100%; border: 0; cursor: pointer; font-size: 15px; color: var(--blue); }
+.modal.guide { max-width: 520px; max-height: 90vh; max-height: 90dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; text-align: left; }
+.g-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+.g-head h3 { margin: 0 0 4px; }
+.g-head p { margin: 0; }
+.g-x { width: 40px; height: 40px; border: 0; border-radius: 12px; background: rgba(206, 226, 244, 0.6); cursor: pointer; display: grid; place-items: center; flex: none; }
+.g-x svg { width: 18px; height: 18px; }
+.g-steps { list-style: none; margin: 0; padding: 0; counter-reset: none; }
+.g-steps li { display: flex; gap: 14px; position: relative; padding-bottom: 18px; }
+.g-steps li:not(:last-child)::before { content: ''; position: absolute; left: 15px; top: 34px; bottom: 2px; width: 2px; background: rgba(47, 115, 196, 0.25); }
+.g-n { width: 32px; height: 32px; border-radius: 50%; flex: none; display: grid; place-items: center; font-weight: 700; font-size: 14px; color: #fff; background: linear-gradient(180deg, var(--dark-1), var(--dark-2)); }
+.g-body { flex: 1; min-width: 0; }
+.g-body b { display: block; font-size: 16px; margin: 4px 0 4px; }
+.g-body p { margin: 0 0 10px; font-size: 14.5px; line-height: 1.5; }
+.mock { display: grid; gap: 8px; padding: 12px; border-radius: 16px; background: rgba(214, 232, 244, 0.55); border: 1px dashed rgba(47, 115, 196, 0.35); font-size: 14px; }
+.m-bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 99px; background: #fff; font-weight: 600; }
+.m-bar svg { width: 15px; height: 15px; color: #17a45a; }
+.m-field, .m-item { padding: 11px 14px; border-radius: 12px; background: #fff; color: #55646f; }
+.m-item.hot { color: var(--ink); font-weight: 700; box-shadow: 0 0 0 2.5px var(--blue); }
+.m-btn { padding: 11px 14px; border-radius: 12px; background: var(--blue); color: #fff; font-weight: 600; text-align: center; }
+.m-kv { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 12px; background: #fff; box-shadow: 0 0 0 2.5px #17a45a; }
+.m-kv span { color: var(--muted); font-size: 12.5px; }
+.m-kv b { font-family: 'JetBrains Mono', ui-monospace, Consolas, monospace; font-size: 14px; overflow-wrap: anywhere; }
+.g-tip { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: #fff7e0; color: #6b5200; font-size: 13.5px; line-height: 1.45; }
+.g-tip svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+.modal.guide .btns { flex-wrap: wrap; }
+.modal.guide .btns a.btn { text-decoration: none; }
+@media (max-width: 700px) {
+  .avatar { width: 40px; height: 40px; }
+  .pf-card { padding: 26px 18px 22px; border-radius: 26px; }
+  .modal.guide { max-height: 92dvh; }
+  .modal.guide .btns .btn { flex: 1 1 100%; }
 }
 
-function saveTextFile(name, text) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 15000);
+/* ---------- subfolders, three-dot menu, select mode ---------- */
+.head-btns { display: flex; gap: 10px; flex-wrap: wrap; }
+.head-btns .btn { gap: 8px; }
+.head-btns .btn svg { width: 18px; height: 18px; }
+
+.dots {
+  width: 38px; height: 38px; margin: -6px -8px -6px 0; border: 0; border-radius: 12px; cursor: pointer;
+  display: grid; place-items: center; background: transparent; color: #3a4a57;
+  -webkit-tap-highlight-color: transparent; transition: background 0.15s ease;
+}
+.dots svg { width: 20px; height: 20px; }
+@media (hover: hover) { .dots:hover { background: rgba(206, 226, 244, 0.7); } }
+.dots:active { background: rgba(206, 226, 244, 0.9); }
+.dots:focus-visible { outline: 3px solid #86c3ee; outline-offset: 1px; }
+
+.menu {
+  position: fixed; z-index: 90; min-width: 200px; padding: 6px; border-radius: 18px; background: #fff;
+  box-shadow: 0 18px 50px rgba(10, 25, 40, 0.28), 0 0 0 1px rgba(10, 25, 40, 0.06);
+  animation: menu-in 0.12s ease-out;
+}
+@keyframes menu-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
+.menu button {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 0; border-radius: 12px;
+  background: transparent; cursor: pointer; text-align: left; font-size: 15px; color: var(--ink);
+}
+.menu button svg { width: 18px; height: 18px; flex: none; color: #3a4a57; }
+.menu button.danger, .menu button.danger svg { color: #c0392b; }
+@media (hover: hover) { .menu button:hover { background: rgba(206, 226, 244, 0.6); } }
+.menu button:active { background: rgba(206, 226, 244, 0.9); }
+
+.subcard { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.subcard:focus-visible { outline: 3px solid #86c3ee; outline-offset: 2px; }
+.subcard .row .dots { margin-top: -4px; }
+.subchip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 99px; background: rgba(206, 226, 244, 0.6); color: #3c5972; font-size: 12.5px; vertical-align: middle; }
+.subchip svg { width: 12px; height: 12px; }
+
+.entry.selectable { cursor: pointer; }
+.entry .chk {
+  width: 26px; height: 26px; border-radius: 9px; display: grid; place-items: center; flex: none;
+  border: 2px solid #9db6c9; background: rgba(255, 255, 255, 0.7); color: transparent; transition: all 0.12s ease;
+}
+.entry .chk svg { width: 16px; height: 16px; }
+.entry.picked { box-shadow: 0 0 0 3px var(--blue), 0 14px 34px rgba(47, 115, 196, 0.2); }
+.entry.picked .chk { background: var(--blue); border-color: var(--blue); color: #fff; }
+
+.selbar {
+  position: fixed; z-index: 70; left: 50%; transform: translateX(-50%);
+  bottom: calc(18px + env(safe-area-inset-bottom)); width: min(620px, calc(100% - 24px));
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px 12px 20px;
+  border-radius: 22px; background: linear-gradient(180deg, var(--dark-1), var(--dark-2)); color: #fff;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+}
+.selbar #selcount { font-weight: 600; white-space: nowrap; }
+.selbar .btns { display: flex; gap: 8px; }
+.selbar .btn { min-height: 42px; gap: 8px; }
+.selbar .btn svg { width: 16px; height: 16px; }
+.selbar .btn[disabled] { opacity: 0.45; pointer-events: none; }
+#out.pad-sel { padding-bottom: 90px; }
+
+.picklist { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; max-height: 50dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.pick {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 14px; border: 0; border-radius: 14px;
+  background: rgba(214, 232, 244, 0.55); cursor: pointer; text-align: left; font-size: 15.5px; color: var(--ink);
+}
+.pick svg { width: 20px; height: 20px; flex: none; color: #3a4a57; }
+.pick span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pick em { font-style: normal; font-size: 12px; color: var(--muted); }
+.pick.on { box-shadow: inset 0 0 0 2px var(--blue); }
+.pick.new { background: transparent; box-shadow: inset 0 0 0 1.5px #b9cfe0; color: var(--blue); font-weight: 600; }
+.pick.new svg { color: var(--blue); }
+@media (hover: hover) { .pick:hover { background: rgba(190, 218, 240, 0.8); } }
+
+@media (max-width: 700px) {
+  .head-btns { width: 100%; }
+  .head-btns .btn { flex: 1 1 calc(50% - 5px); width: auto; min-height: 50px; }
+  .head-btns a.btn { flex-basis: 100%; }
+  .subcard .row { display: contents; }
+  .subcard .chev { display: none; }
+  .subcard .dots { order: 3; margin: 0 -6px 0 0; }
+  .selbar { padding-left: 16px; }
+  .selbar .btn-small { padding-left: 12px; padding-right: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .menu { animation: none; } }
+
+/* the selection bar has four buttons now: let it wrap on narrow screens */
+.selbar { flex-wrap: wrap; }
+.selbar .btns { flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 560px) {
+  .selbar { justify-content: center; }
+  .selbar #selcount { flex: 1 1 100%; text-align: center; }
+  .selbar .btns { flex: 1 1 100%; justify-content: center; }
+  #out.pad-sel { padding-bottom: 150px; }
 }
 
-/** Downloads each entry as its own file, named after its title with the language's extension
- *  (a C entry "Prime check" becomes "Prime check.c"). The question, if there is one, is put at the
- *  top as a comment. Returns how many worked. */
-async function downloadEntries(list) {
-  const used = new Map();
-  let ok = 0;
-  for (const e of list) {
-    try {
-      const parts = splitSolutions(await tg.getCode(e));
-      for (let k = 0; k < parts.length; k++) {
-        const base = safeFileName(e.title) + (k ? ` (solution ${k + 1})` : '');
-        const ext = tg.extFor(e.lang);
-        let name = `${base}.${ext}`;
-        const n = (used.get(name.toLowerCase()) || 0) + 1;
-        used.set(name.toLowerCase(), n);
-        if (n > 1) name = `${base} (${n}).${ext}`; // two entries with the same title
-        saveTextFile(name, questionComment(e.question, e.lang) + parts[k]);
-        if (list.length > 1 || parts.length > 1) await new Promise((r) => setTimeout(r, 400)); // browsers drop downloads fired at the same instant
-      }
-      ok++;
-    } catch (err) {
-      /* counted as not downloaded */
-    }
-  }
-  return ok;
-}
-
-const downloadToast = (ok, total) =>
-  toast(ok === total ? (total === 1 ? 'Downloaded' : `Downloaded ${total} files`) : ok ? `Downloaded ${ok} of ${total} files` : 'Could not download. Check your connection.');
-
-function modal({ title, text, input, confirm = 'OK', placeholder = '', noCancel = false }) {
-  return new Promise((resolve) => {
-    const back = document.createElement('div');
-    back.className = 'modal-back';
-    back.innerHTML = `<form class="modal"><h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ''}
-${input ? `<input class="in" name="v" maxlength="60" placeholder="${esc(placeholder)}" autocomplete="off" />` : ''}
-<div class="btns">${noCancel ? '' : '<button type="button" class="btn btn-light btn-small" data-x>Cancel</button>'}
-<button class="btn btn-small">${esc(confirm)}</button></div></form>`;
-    document.body.appendChild(back);
-    const field = $('input', back);
-    if (field) field.focus();
-    const done = (v) => {
-      back.remove();
-      resolve(v);
-    };
-    const x = $('[data-x]', back);
-    if (x) x.onclick = () => done(null);
-    back.addEventListener('mousedown', (e) => e.target === back && done(null));
-    $('form', back).onsubmit = (e) => {
-      e.preventDefault();
-      done(input ? field.value.trim() || null : true);
-    };
-  });
-}
-
-/* ---------- state ---------- */
-
-const S = { authed: false, folders: null, entries: {}, cleanup: null, forgot: false, profile: null };
-
-const initials = (name) =>
-  String(name || '')
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join('')
-    .toUpperCase();
-
-// What goes inside a round avatar: the Telegram photo, else initials, else a person icon.
-function avatarInner(p = S.profile) {
-  if (p?.photo) return `<img src="${esc(p.photo)}" alt="" />`;
-  if (p?.name) return `<span>${esc(initials(p.name))}</span>`;
-  return I.user;
-}
-
-// Loads the profile once and updates every avatar already on screen.
-async function loadProfile() {
-  if (S.profile) return S.profile;
-  try {
-    S.profile = await tg.getProfile();
-    document.querySelectorAll('[data-avatar]').forEach((a) => (a.innerHTML = avatarInner()));
-  } catch (e) {
-    console.warn('profile failed', e);
-  }
-  return S.profile;
-}
-
-// The APK download is offered only in a normal browser, never inside the installed app.
-const APK_URL = 'https://github.com/jony99jrn/telecloud/releases/latest/download/Telecloud.apk';
-function insideApp() {
-  try {
-    if (document.referrer.startsWith('android-app://')) sessionStorage.setItem('tc_in_app', '1');
-    if (sessionStorage.getItem('tc_in_app') === '1') return true;
-  } catch (e) { /* storage blocked, fall through */ }
-  const mq = (q) => window.matchMedia && window.matchMedia(q).matches;
-  return mq('(display-mode: standalone)') || mq('(display-mode: fullscreen)') || mq('(display-mode: minimal-ui)') || window.navigator.standalone === true;
-}
-function canOfferApk() {
-  return !insideApp() && !/iphone|ipad|ipod/i.test(navigator.userAgent);
-}
-function apkHeaderLink() {
-  return canOfferApk()
-    ? `<a class="dl-btn" href="${APK_URL}" rel="noopener" aria-label="Download the Android app" title="Download the Android app">${I.android}<span>Get app</span></a>`
-    : '';
-}
-
-function header() {
-  if (S.authed && !S.profile) loadProfile();
-  return `<div class="topbar"><a class="brand" href="#/"><span class="logo">${I.logo}</span>Telecloud</a>
-<div class="top-actions">${apkHeaderLink()}<a class="avatar" href="#/profile" data-avatar aria-label="Your profile" title="Your profile">${avatarInner()}</a></div></div>`;
-}
-
-async function ensureFolders(force = false) {
-  if (!S.folders || force) S.folders = await tg.listFolders();
-  return S.folders;
-}
-
-function bindShared(root) {
-  const so = $('[data-signout]', root);
-  if (so)
-    so.onclick = async () => {
-      const ok = await modal({
-        title: 'Sign out?',
-        text: 'This ends the Telegram session for this app. Your folders and code stay safe in Telegram.',
-        confirm: 'Sign out',
-      });
-      if (!ok) return;
-      await tg.signOut();
-      S.authed = false;
-      S.profile = null;
-      S.folders = null;
-      S.entries = {};
-      location.hash = '';
-      L.step = 1;
-      renderLogin();
-    };
-}
-
-/* ================= PROFILE ================= */
-
-async function renderProfile() {
-  app.innerHTML = `<div class="shell narrow">${header()}
-<a class="back" href="#/">${I.back}All folders</a>
-<div id="pf"><div class="loading">Loading your profile…</div></div></div>`;
-
-  const p = await loadProfile();
-  if (location.hash.replace(/^#\/?/, '') !== 'profile') return; // the person already left this page
-  const box = $('#pf');
-  if (!p) {
-    box.innerHTML = `<div class="empty">Could not load your Telegram profile.<br/><button class="link-btn" id="retry">Try again</button></div>`;
-    $('#retry').onclick = renderProfile;
-    return;
-  }
-
-  const row = (icon, label, value, copy = '') =>
-    `<div class="pf-row"><span class="pf-ic">${icon}</span><div class="pf-tx"><small>${label}</small><b>${value ? esc(value) : '<i>Not set</i>'}</b></div>${
-      copy && value ? `<button class="pf-copy" data-copy="${esc(copy)}" aria-label="Copy ${label}">${I.copy}</button>` : ''
-    }</div>`;
-
-  box.innerHTML = `<div class="card pf-card">
-<div class="pf-head"><div class="pf-photo">${avatarInner(p)}</div>
-<h1>${esc(p.name)}</h1>
-<div class="pf-user">${p.username ? '@' + esc(p.username) : 'No username set'}</div>
-<span class="pill"><span class="dot"></span>Connected to Telegram</span></div>
-<div class="pf-rows">
-${row(I.phone, 'Phone number', p.phone, p.phone)}
-${row(I.at, 'Username', p.username ? '@' + p.username : '', p.username ? '@' + p.username : '')}
-${row(I.hash, 'Telegram ID', p.id, p.id)}
-${row(I.shield, 'Security', 'PIN locked. API keys stay on this device.')}
-</div>
-<a class="btn btn-light btn-full pf-src" href="${REPO_URL}" target="_blank" rel="noopener noreferrer">${I.github}View source code on GitHub</a>
-<button class="btn btn-full pf-out" data-signout>${I.out}Sign out</button>
-<p class="pf-note">Signing out ends the Telegram session for this app. Your folders and code stay safe in Telegram.</p>
-</div>`;
-
-  bindShared(app);
-  box.querySelectorAll('[data-copy]').forEach((b) => {
-    b.onclick = async () => toast((await copyText(b.dataset.copy)) ? 'Copied' : 'Could not copy');
-  });
-}
-
-/* ================= LOGIN ================= */
-
-const L = { step: 1, phone: '', error: '' };
-
-// Step-by-step guide for finding the API ID and API Hash, drawn with small mock-ups.
-const GUIDE = [
-  {
-    t: 'Open my.telegram.org',
-    d: 'Use any browser, on your phone or your computer.',
-    v: `<div class="m-bar">${I.lock}<span>my.telegram.org</span></div>`,
-  },
-  {
-    t: 'Log in with your phone number',
-    d: 'Type your number with the country code. Telegram sends a code to your Telegram app (not an SMS). Type that code on the site.',
-    v: `<div class="m-field">+880 1XXXXXXXXX</div><div class="m-field">Code from your Telegram app</div>`,
-  },
-  {
-    t: 'Click “API development tools”',
-    d: 'It is in the list of options right after you log in.',
-    v: `<div class="m-item">Delete account</div><div class="m-item hot">API development tools</div>`,
-  },
-  {
-    t: 'Create an application',
-    d: 'Fill App title and Short name with anything you like, for example “Telecloud”. Choose “Other” as the platform and press Create application.',
-    v: `<div class="m-field">App title: Telecloud</div><div class="m-field">Short name: telecloud</div><div class="m-field">Platform: Other</div><div class="m-btn">Create application</div>`,
-  },
-  {
-    t: 'Copy your API ID and API Hash',
-    d: 'The API ID is a number. The API Hash is a long mix of 32 letters and numbers. Paste them into the two boxes in this app.',
-    v: `<div class="m-kv"><span>App api_id</span><b>12345678</b></div><div class="m-kv"><span>App api_hash</span><b>0123abcd4567ef89…</b></div>`,
-  },
-];
-
-function openGuide() {
-  const back = document.createElement('div');
-  back.className = 'modal-back';
-  back.innerHTML = `<div class="modal guide" role="dialog" aria-modal="true" aria-label="How to find your API ID and API Hash">
-<div class="g-head"><div><h3>Find your API ID and Hash</h3><p>It takes about two minutes and is free.</p></div>
-<button type="button" class="g-x" data-x aria-label="Close">${I.x}</button></div>
-<ol class="g-steps">${GUIDE.map(
-    (s, i) => `<li><span class="g-n">${i + 1}</span><div class="g-body"><b>${s.t}</b><p>${s.d}</p><div class="mock">${s.v}</div></div></li>`
-  ).join('')}</ol>
-<div class="g-tip">${I.help}<span>If the site shows an error, wait a few minutes, turn off any VPN and try again. Never share your API Hash with anyone.</span></div>
-<div class="btns"><a class="btn btn-light btn-small" href="https://my.telegram.org" target="_blank" rel="noopener">${I.ext}Open my.telegram.org</a>
-<button type="button" class="btn btn-small" data-x>Got it</button></div></div>`;
-  document.body.appendChild(back);
-  const onKey = (e) => e.key === 'Escape' && close();
-  const close = () => {
-    document.removeEventListener('keydown', onKey);
-    back.remove();
-  };
-  back.querySelectorAll('[data-x]').forEach((b) => (b.onclick = close));
-  back.addEventListener('mousedown', (e) => e.target === back && close());
-  document.addEventListener('keydown', onKey);
-}
-
-function renderLogin(busy = false) {
-  const keys = tg.getKeys();
-  const dots = [1, 2, 3, 4].map((n) => `<i class="${n === L.step ? 'on' : ''}"></i>`).join('');
-  let title = '',
-    lead = '',
-    body = '',
-    cta = 'Continue';
-
-  if (L.step === 1) {
-    title = 'Connect your Telegram';
-    lead = 'Your folders are private channels in your own Telegram account. Enter the API keys from my.telegram.org.';
-    body = `<label class="field">${I.key}<input id="f-id" inputmode="numeric" placeholder="API ID" value="${keys.apiId || ''}" autocomplete="off" /></label>
-<label class="field">${I.lock}<input id="f-hash" type="password" placeholder="API Hash" value="${esc(keys.apiHash)}" autocomplete="off" />
-<button type="button" class="eye" data-eye aria-label="Show or hide">${I.eye}</button></label>`;
-  } else if (L.step === 2) {
-    title = 'Your phone number';
-    lead = 'Telegram will send a login code to your Telegram app. Use the international format.';
-    body = `<label class="field">${I.phone}<input id="f-phone" type="tel" inputmode="tel" placeholder="+8801XXXXXXXXX" value="${esc(L.phone)}" autocomplete="tel" /></label>`;
-  } else if (L.step === 3) {
-    title = 'Enter the code';
-    lead = 'Open Telegram on your phone and type the login code it just sent you.';
-    body = `<label class="field">${I.hash}<input id="f-code" inputmode="numeric" placeholder="Login code" autocomplete="one-time-code" /></label>`;
-  } else {
-    title = 'Two-step password';
-    lead = 'Your account has a two-step verification password. Enter it to finish.';
-    body = `<label class="field">${I.lock}<input id="f-pw" type="password" placeholder="Telegram password" autocomplete="current-password" />
-<button type="button" class="eye" data-eye aria-label="Show or hide">${I.eye}</button></label>`;
-    cta = 'Finish';
-  }
-
-  app.innerHTML = `<div class="login-wrap">
-<span class="ring r1"></span><span class="ring r2"></span><span class="ring r3"></span>
-<form class="login-card" id="login-form">
-<div class="login-top brand"><span class="logo">${I.logo}</span>Telecloud</div>
-<div class="login-icon">${I.enter}</div>
-<h1>${title}</h1><p class="lead">${lead}</p>
-${body}
-${L.error ? `<div class="err">${esc(L.error)}</div>` : ''}
-<button class="btn btn-full" id="go" ${busy ? 'disabled' : ''} style="height:54px;border-radius:18px">${busy ? 'Please wait…' : cta}</button>
-${
-  L.step === 1
-    ? `<div class="divider">Where do I find these?</div>
-<button type="button" class="ext ext-guide" data-guide>${I.help}Show me step by step</button>
-<a class="ext" href="https://my.telegram.org" target="_blank" rel="noopener" style="margin-top:10px">${I.ext}Open my.telegram.org</a>
-${canOfferApk() ? `<a class="apk-card" href="${APK_URL}" rel="noopener"><span class="apk-ic">${I.android}</span><span class="apk-tx"><b>Download the Android app</b><small>Free Android app (APK)</small></span><span class="apk-go">${I.download}</span></a>` : ''}`
-    : `<div style="margin-top:12px"><button type="button" class="link-btn" data-back>Back</button></div>`
-}
-<div class="steps">${dots}</div>
-<p class="step-note">Step ${L.step} of 4. Your keys stay on this device.</p>
-</form></div>`;
-
-  const first = $('input', app);
-  if (first && !busy) first.focus();
-
-  const eye = $('[data-eye]', app);
-  if (eye)
-    eye.onclick = () => {
-      const inp = eye.parentElement.querySelector('input');
-      inp.type = inp.type === 'password' ? 'text' : 'password';
-    };
-
-  const guide = $('[data-guide]', app);
-  if (guide) guide.onclick = openGuide;
-
-  const back = $('[data-back]', app);
-  if (back)
-    back.onclick = () => {
-      L.error = '';
-      L.step = L.step === 4 ? 3 : L.step - 1;
-      renderLogin();
-    };
-
-  $('#login-form').onsubmit = async (e) => {
-    e.preventDefault();
-    if (busy) return;
-    L.error = '';
-    try {
-      if (L.step === 1) {
-        const id = $('#f-id').value.trim();
-        const hash = $('#f-hash').value.trim();
-        if (!/^\d+$/.test(id) || hash.length < 16) throw new Error('Enter the numeric API ID and the long API Hash from my.telegram.org.');
-        tg.saveKeys(id, hash);
-        L.step = 2;
-        renderLogin();
-      } else if (L.step === 2) {
-        L.phone = $('#f-phone').value.trim().replace(/[\s()-]/g, '');
-        if (!/^\+\d{7,15}$/.test(L.phone)) throw new Error('Use the international format, like +8801XXXXXXXXX.');
-        renderLogin(true);
-        await tg.sendCode(L.phone);
-        L.step = 3;
-        renderLogin();
-      } else if (L.step === 3) {
-        const code = $('#f-code').value.trim().replace(/\s/g, '');
-        if (!code) throw new Error('Enter the code from Telegram.');
-        renderLogin(true);
-        const r = await tg.verifyCode(code);
-        if (r === 'password') {
-          L.step = 4;
-          renderLogin();
-        } else await finishLogin();
-      } else {
-        const pw = $('#f-pw').value;
-        if (!pw) throw new Error('Enter your Telegram password.');
-        renderLogin(true);
-        await tg.verifyPassword(pw);
-        await finishLogin();
-      }
-    } catch (err) {
-      L.error = tg.friendlyError(err);
-      renderLogin();
-    }
-  };
-}
-
-async function finishLogin() {
-  if (!(await ensurePin())) {
-    L.step = 1;
-    return renderLogin(); // L.error explains why
-  }
-  S.authed = true;
-  L.step = 1;
-  L.error = '';
-  location.hash = '#/';
-  route();
-}
-
-/* ================= HOME ================= */
-
-async function renderHome() {
-  S.curSub = {};
-  app.innerHTML = `<div class="shell">${header()}
-<div class="head-row"><div><h1 class="title">Your folders</h1>
-<p class="sub">Each folder is a private channel in your Telegram. Open one to see your code.</p></div>
-<div class="head-btns"><a class="btn btn-light" href="#/bin">${I.trash}Bin</a>
-<button class="btn" data-newfolder>${I.plus}New folder</button></div></div>
-<label class="searchbar">${I.search}<input id="q" placeholder="Search folders and code" autocomplete="off" /></label>
-<div id="out"><div class="loading">Loading your folders…</div></div></div>`;
-  bindShared(app);
-  $('[data-newfolder]').onclick = newFolder;
-
-  try {
-    await ensureFolders(true);
-  } catch (e) {
-    $('#out').innerHTML = `<div class="empty">Could not load your folders. ${esc(tg.friendlyError(e))}<br/><button class="link-btn" id="retry">Try again</button></div>`;
-    $('#retry').onclick = renderHome;
-    return;
-  }
-
-  const draw = async () => {
-    const q = $('#q').value.trim().toLowerCase();
-    const list = S.folders.filter((f) => !q || f.name.toLowerCase().includes(q));
-    let html = `<div class="grid">${list.map(folderCard).join('')}${
-      q ? '' : `<div class="new-card" data-newfolder2><div><b>+</b>Create a new folder</div></div>`
-    }</div>`;
-    if (!S.folders.length && !q) html = `<div class="empty">No folders yet. Create one for each subject, like “C Programming”.</div>` + html;
-    $('#out').innerHTML = html;
-    const nf = $('[data-newfolder2]');
-    if (nf) nf.onclick = newFolder;
-
-    if (q.length >= 2) {
-      const hits = await searchAll(q);
-      if ($('#q').value.trim().toLowerCase() !== q) return;
-      if (hits.length)
-        $('#out').insertAdjacentHTML(
-          'beforeend',
-          `<h2 class="section-title">Matching code</h2><div class="grid">${hits
-            .map(
-              ({ f, e }) => `<a class="card entry" href="#/f/${f.id}/e/${e.id}">
-<div class="row"><span class="badge">${esc(BADGE[e.lang] || 'Txt')}</span><span class="date">${esc(f.name)}</span></div>
-<h3>${esc(e.title)}</h3><div class="meta">${fmtDate(e.ts)}</div></a>`
-            )
-            .join('')}</div>`
-        );
-    }
-  };
-  $('#q').oninput = draw;
-  draw();
-}
-
-function folderCard(f) {
-  const meta = f.count ? `${plural(f.count, 'entry').replace('entrys', 'entries')} · updated ${fmtDay(f.last)}` : 'No entries yet';
-  return `<a class="card folder" href="#/f/${f.id}">
-<div class="row"><span class="ficon">${I.folder}</span><span class="badge">Channel</span></div>
-<div class="info"><h3>${esc(f.name)}</h3><div class="meta">${meta}</div></div><span class="chev">${I.chev}</span></a>`;
-}
-
-let creating = false;
-async function newFolder() {
-  if (creating) return;
-  const name = await modal({ title: 'New folder', text: 'This creates a private channel in your Telegram.', input: true, placeholder: 'e.g. Data Structures', confirm: 'Create' });
-  if (!name) return;
-  creating = true;
-  document.querySelectorAll('[data-newfolder],[data-newfolder2]').forEach((b) => b.setAttribute('disabled', ''));
-  toast('Creating channel in Telegram…', 0);
-  try {
-    const f = await tg.createFolder(name);
-    hideToast();
-    S.folders = [f, ...(S.folders || []).filter((x) => x.id !== f.id)];
-    S.entries[f.id] = [];
-    toast('Folder created in Telegram');
-    location.hash = `#/f/${f.id}`;
-  } catch (e) {
-    console.error('createFolder failed', e);
-    hideToast();
-    await modal({ title: 'Folder was not created', text: tg.friendlyError(e), confirm: 'OK', noCancel: true });
-  } finally {
-    creating = false;
-    document.querySelectorAll('[data-newfolder],[data-newfolder2]').forEach((b) => b.removeAttribute('disabled'));
-  }
-}
-
-async function searchAll(q) {
-  const out = [];
-  for (const f of S.folders) {
-    if (!S.entries[f.id]) {
-      try {
-        S.entries[f.id] = await tg.loadEntries(f);
-      } catch (e) {
-        continue;
-      }
-    }
-    for (const e of S.entries[f.id]) if (matches(e, q)) out.push({ f, e });
-  }
-  return out.slice(0, 30);
-}
-
-function matches(e, q) {
-  return (
-    e.title.toLowerCase().includes(q) ||
-    e.question.toLowerCase().includes(q) ||
-    e.tags.some((t) => t.toLowerCase().includes(q)) ||
-    (e.links || []).some((u) => u.toLowerCase().includes(q)) ||
-    (e.code || '').toLowerCase().includes(q)
-  );
-}
-
-/* ================= THREE-DOT MENU AND SUBFOLDER PICKER ================= */
-
-const NEW_SUB = '\u0000new';
-
-function closeMenu() {
-  document.querySelectorAll('.menu').forEach((m) => {
-    if (m._off) m._off();
-    m.remove();
-  });
-}
-
-// A small menu next to a button. items: [{ label, icon, danger, fn }]. Tapping the same button again closes it.
-function openMenu(btn, items) {
-  const open = [...document.querySelectorAll('.menu')].find((m) => m._btn === btn);
-  closeMenu();
-  if (open) return;
-  const m = document.createElement('div');
-  m.className = 'menu';
-  m.setAttribute('role', 'menu');
-  m.innerHTML = items
-    .map((it, i) => `<button type="button" role="menuitem" class="${it.danger ? 'danger' : ''}" data-i="${i}">${it.icon || ''}<span>${esc(it.label)}</span></button>`)
-    .join('');
-  document.body.appendChild(m);
-  const r = btn.getBoundingClientRect();
-  const w = m.offsetWidth;
-  const h = m.offsetHeight;
-  const left = Math.min(Math.max(8, r.right - w), window.innerWidth - w - 8);
-  let top = r.bottom + 6;
-  if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
-  m.style.left = left + 'px';
-  m.style.top = top + 'px';
-  m._btn = btn;
-  m.querySelectorAll('button').forEach((b) => {
-    b.onclick = (ev) => {
-      ev.stopPropagation();
-      closeMenu();
-      items[+b.dataset.i].fn();
-    };
-  });
-  const onDown = (ev) => {
-    if (!m.contains(ev.target) && !btn.contains(ev.target)) closeMenu();
-  };
-  const onKey = (ev) => ev.key === 'Escape' && closeMenu();
-  document.addEventListener('pointerdown', onDown, true);
-  document.addEventListener('keydown', onKey);
-  window.addEventListener('resize', closeMenu);
-  window.addEventListener('scroll', closeMenu, true);
-  m._off = () => {
-    document.removeEventListener('pointerdown', onDown, true);
-    document.removeEventListener('keydown', onKey);
-    window.removeEventListener('resize', closeMenu);
-    window.removeEventListener('scroll', closeMenu, true);
-  };
-}
-
-// Asks where to put entries. Resolves to the subfolder name, "" (no subfolder), or null if cancelled.
-async function pickSub({ title, text, subs, current }) {
-  const opts = [{ v: '', label: 'No subfolder (main folder)' }, ...subs.map((s) => ({ v: s, label: s })), { v: NEW_SUB, label: 'New subfolder…' }];
-  const choice = await new Promise((resolve) => {
-    const back = document.createElement('div');
-    back.className = 'modal-back';
-    back.innerHTML = `<div class="modal"><h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ''}
-<div class="picklist">${opts
-      .map((o, i) => {
-        const isNew = o.v === NEW_SUB;
-        const on = !isNew && o.v === (current || '');
-        return `<button type="button" class="pick ${on ? 'on' : ''} ${isNew ? 'new' : ''}" data-i="${i}">${isNew ? I.plus : I.folder}<span>${esc(o.label)}</span>${on ? '<em>current</em>' : ''}</button>`;
-      })
-      .join('')}</div>
-<div class="btns"><button type="button" class="btn btn-light btn-small" data-x>Cancel</button></div></div>`;
-    document.body.appendChild(back);
-    const done = (v) => {
-      back.remove();
-      resolve(v);
-    };
-    back.querySelectorAll('.pick').forEach((b) => (b.onclick = () => done(opts[+b.dataset.i].v)));
-    $('[data-x]', back).onclick = () => done(null);
-    back.addEventListener('mousedown', (e) => e.target === back && done(null));
-  });
-  if (choice !== NEW_SUB) return choice;
-  const name = await modal({ title: 'New subfolder', text: 'It appears in this folder once something is saved in it.', input: true, placeholder: 'e.g. Lab 3', confirm: 'Create' });
-  const clean = tg.cleanSub(name);
-  return clean || null;
-}
-
-// Asks the person to pick one of a few options. Resolves to the option's number, or null if cancelled.
-function askChoice({ title, text, options }) {
-  return new Promise((resolve) => {
-    const back = document.createElement('div');
-    back.className = 'modal-back';
-    back.innerHTML = `<div class="modal"><h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ''}
-<div class="picklist">${options.map((o, i) => `<button type="button" class="pick" data-i="${i}">${I.folder}<span>${esc(o)}</span></button>`).join('')}</div>
-<div class="btns"><button type="button" class="btn btn-light btn-small" data-x>Cancel</button></div></div>`;
-    document.body.appendChild(back);
-    const done = (v) => {
-      back.remove();
-      resolve(v);
-    };
-    back.querySelectorAll('.pick').forEach((b) => (b.onclick = () => done(+b.dataset.i)));
-    $('[data-x]', back).onclick = () => done(null);
-    back.addEventListener('mousedown', (e) => e.target === back && done(null));
-  });
-}
-
-/* ================= FOLDER ================= */
-
-const entriesWord = (n) => plural(n, 'entry').replace('entrys', 'entries');
-
-async function renderFolder(fid, entryId) {
-  await ensureFolders().catch(() => {});
-  const folder = (S.folders || []).find((f) => f.id === fid);
-  if (!folder) {
-    location.hash = '#/';
-    return;
-  }
-  S.curSub = S.curSub || {};
-  let cur = S.curSub[fid] ?? null; // null = top level of the folder, else the open subfolder
-  let selecting = false;
-  const picked = new Set();
-  let visible = [];
-  let gone = false;
-  let importing = false;
-
-  app.innerHTML = `<div class="shell">${header()}
-<a class="back" id="backlink" href="#/">${I.back}All folders</a>
-<div class="head-row"><div class="folder-head"><span class="ficon big">${I.folder}</span>
-<div><h1 id="ftitle">${esc(folder.name)}</h1><p id="count">Stored in a private Telegram channel.</p></div></div>
-<div class="head-btns"><button class="btn btn-light" id="selbtn">${I.check}Select</button>
-<button class="btn btn-light" id="newsub">${I.folder}New subfolder</button>
-<button class="btn btn-light" id="upcode">${I.up}Upload code</button>
-<a class="btn" href="#/f/${fid}/new">${I.plus}Add entry</a></div></div>
-<input type="file" id="codepick" multiple hidden accept="${CODE_ACCEPT}" />
-<label class="searchbar">${I.search}<input id="q" placeholder="Search by title, question, tag or code" autocomplete="off" /></label>
-<div id="out"><div class="loading">Loading entries…</div></div>
-<div class="footer-actions"><button class="link-btn danger" id="delfolder">Move this folder to the Bin</button></div></div>
-<div class="selbar" id="selbar" hidden><span id="selcount">0 selected</span>
-<div class="btns"><button class="btn btn-light btn-small" id="selall">Select all</button>
-<button class="btn btn-small" id="seldl">${I.download}Download</button>
-<button class="btn btn-small" id="selmove">${I.folder}Move</button>
-<button class="btn btn-light btn-small danger" id="seldel">${I.trash}Delete</button>
-<button class="btn btn-light btn-small" id="selcancel">Cancel</button></div></div>`;
-  bindShared(app);
-  S.cleanup = () => {
-    gone = true;
-    closeMenu();
-    const bar = $('#selbar');
-    if (bar) bar.remove();
-  };
-
-  $('#delfolder').onclick = async () => {
-    const ok = await modal({
-      title: `Move “${folder.name}” to the Bin?`,
-      text: 'Nothing is deleted. The folder and all its entries wait in the Bin, and you can restore them any time.',
-      confirm: 'Move to Bin',
-    });
-    if (!ok) return;
-    try {
-      toast('Moving to the Bin…', 0);
-      await tg.binFolder(folder);
-      S.folders = S.folders.filter((f) => f.id !== fid);
-      delete S.entries[fid];
-      toast('Moved to the Bin');
-      location.hash = '#/';
-    } catch (e) {
-      toast(tg.friendlyError(e));
-    }
-  };
-
-  try {
-    if (!S.entries[fid]) S.entries[fid] = await tg.loadEntries(folder);
-  } catch (e) {
-    $('#out').innerHTML = `<div class="empty">Could not load this folder. ${esc(tg.friendlyError(e))}</div>`;
-    return;
-  }
-  const entries = S.entries[fid];
-
-  let codesLoading = null;
-  const loadCodes = () =>
-    (codesLoading ||= (async () => {
-      for (const e of entries) {
-        try {
-          await tg.getCode(e);
-        } catch (err) {
-          /* skip */
-        }
-      }
-    })());
-
-  const inSub = (e, name) => e.sub.toLowerCase() === name.toLowerCase();
-
-  const copyEntry = async (e) => {
-    try {
-      const ok = await copyText(tg.getCode(e).then((c) => splitSolutions(c)[0]));
-      toast(ok ? 'Code copied' : 'Could not copy. Open the entry and select the code.');
-    } catch (err) {
-      toast('Could not read this code. ' + tg.friendlyError(err));
-    }
-  };
-
-  const syncSel = () => {
-    $('#selbar').hidden = !selecting;
-    $('#selcount').textContent = `${picked.size} selected`;
-    $('#selmove').disabled = !picked.size;
-    $('#seldl').disabled = !picked.size;
-    $('#seldel').disabled = !picked.size;
-    $('#selall').textContent = picked.size && picked.size === visible.length ? 'Clear' : 'Select all';
-    $('#selbtn').innerHTML = selecting ? `${I.x}Done` : `${I.check}Select`;
-    $('#out').classList.toggle('pad-sel', selecting);
-  };
-
-  const setSelecting = (on) => {
-    selecting = on;
-    if (!on) picked.clear();
-    draw();
-  };
-
-  // Moves entries into a subfolder: asks where, then rewrites only their captions.
-  const moveFlow = async (list) => {
-    if (!list.length) return;
-    const subs = tg.listSubs(fid, entries);
-    const here = list.every((e) => e.sub === list[0].sub) ? list[0].sub : '';
-    const target = await pickSub({
-      title: list.length === 1 ? 'Move to subfolder' : `Move ${list.length} entries`,
-      text: 'Only the caption of each entry changes. Your code, questions and screenshots stay as they are.',
-      subs,
-      current: here,
-    });
-    if (target === null) return;
-    try {
-      toast(`Moving ${list.length === 1 ? 'entry' : 'entries'}…`, 0);
-      await tg.moveEntries(folder, list, target, (d, t) => t > 1 && toast(`Moving ${d} of ${t}…`, 0));
-      toast(target ? `Moved to “${target}”` : 'Moved to the main folder');
-      if (selecting) {
-        selecting = false;
-        picked.clear();
-      }
-    } catch (err) {
-      toast(tg.friendlyError(err));
-    }
-    draw();
-  };
-
-  const deleteOne = async (e) => {
-    const ok = await modal({ title: 'Move this entry to the Bin?', text: 'You can restore it from the Bin any time.', confirm: 'Move to Bin' });
-    if (!ok) return;
-    try {
-      toast('Moving to the Bin…', 0);
-      await tg.binEntry(folder, e);
-      entries.splice(entries.indexOf(e), 1);
-      picked.delete(e.id);
-      folder.count = entries.length;
-      toast('Moved to the Bin');
-    } catch (err) {
-      toast(tg.friendlyError(err));
-    }
-    draw();
-  };
-
-  // Upload code: every code file becomes a normal entry (so Edit, + Add solution, questions and
-  // screenshots all work). Several files can also become ONE question with several solutions.
-  const importCode = async (picks) => {
-    picks = [...picks];
-    if (!picks.length || importing) return;
-    const list = picks
-      .filter((f) => CODE_EXT.test(f.name) && f.size > 0 && f.size <= 1024 * 1024)
-      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-    const skipped = picks.length - list.length;
-    if (!list.length) return toast('Pick code files up to 1 MB each (.c, .cpp, .java, .py, .js and similar). PDFs are not accepted.');
-    const items = await Promise.all(list.map(async (f) => ({ name: f.name, text: (await f.text()).replace(/\r\n/g, '\n') })));
-    const baseOf = (n) => n.replace(/\.[^.]+$/, '').slice(0, 120) || 'Code';
-
-    let jobs;
-    if (items.length === 1) {
-      jobs = [{ title: baseOf(items[0].name), lang: langOfFile(items[0].name), code: items[0].text }];
-    } else {
-      const c = await askChoice({
-        title: `${items.length} code files`,
-        text: 'Are they answers to the same question, or different questions?',
-        options: [`One question with ${items.length} solutions`, `${items.length} separate entries`],
-      });
-      if (c === null) return;
-      if (c === 0) {
-        const name = await modal({ title: 'Name this question', text: 'It becomes the entry title. You can add the question text later with Edit.', input: true, placeholder: baseOf(items[0].name), confirm: 'Save' });
-        if (name === null) return;
-        jobs = [{ title: name.slice(0, 120), lang: langOfFile(items[0].name), code: joinSolutions(items.map((i) => i.text)) }];
-      } else {
-        jobs = items.map((i) => ({ title: baseOf(i.name), lang: langOfFile(i.name), code: i.text }));
-      }
-    }
-
-    importing = true;
-    $('#upcode').disabled = true;
-    const sub = cur ?? '';
-    let done = 0;
-    let bad = 0;
-    let lastErr = null;
-    for (const j of jobs) {
-      toast(`Saving ${done + bad + 1} of ${jobs.length}…`, 0);
-      try {
-        await tg.addEntry(folder, { title: j.title, question: '', lang: j.lang, tags: [], files: [], code: j.code, sub, onStatus: (t) => !gone && toast(t, 0) });
-        done++;
-      } catch (err) {
-        bad++;
-        lastErr = err;
-      }
-    }
-    importing = false;
-    try {
-      const fresh = await tg.loadEntries(folder);
-      entries.splice(0, entries.length, ...fresh); // same array, so everything on screen stays connected
-    } catch (err) {
-      /* the new entries show up the next time the folder opens */
-    }
-    if (gone) return;
-    $('#upcode').disabled = false;
-    if (bad && !done) toast(tg.friendlyError(lastErr));
-    else if (bad) toast(`Saved ${done} of ${jobs.length}. ${bad} failed.`);
-    else
-      toast(
-        done === 1
-          ? 'Saved. Open it and press Edit to add the question, screenshots or more solutions.'
-          : `Saved ${plural(done, 'entry').replace('entrys', 'entries')}${skipped ? `. ${plural(skipped, 'file')} skipped.` : ''}`
-      );
-    draw();
-  };
-
-  const subMenu = (btn, name) =>
-    openMenu(btn, [
-      {
-        label: 'Rename',
-        icon: I.edit,
-        fn: async () => {
-          const next = tg.cleanSub(await modal({ title: 'Rename subfolder', input: true, placeholder: name, confirm: 'Rename' }));
-          if (!next || next === name) return;
-          try {
-            toast('Renaming…', 0);
-            await tg.moveEntries(folder, entries.filter((e) => inSub(e, name)), next);
-            tg.removeLocalSub(fid, name);
-            tg.addLocalSub(fid, next);
-            toast('Subfolder renamed');
-          } catch (err) {
-            toast(tg.friendlyError(err));
-          }
-          draw();
-        },
-      },
-      {
-        label: 'Remove subfolder',
-        icon: I.trash,
-        danger: true,
-        fn: async () => {
-          const ok = await modal({
-            title: `Remove “${name}”?`,
-            text: 'Its entries are not deleted. They move back to the main folder.',
-            confirm: 'Remove',
-          });
-          if (!ok) return;
-          try {
-            toast('Removing…', 0);
-            await tg.moveEntries(folder, entries.filter((e) => inSub(e, name)), '');
-            tg.removeLocalSub(fid, name);
-            toast('Subfolder removed');
-          } catch (err) {
-            toast(tg.friendlyError(err));
-          }
-          draw();
-        },
-      },
-    ]);
-
-  const subCard = (name, i) => {
-    const n = entries.filter((e) => inSub(e, name)).length;
-    return `<div class="card folder subcard" data-sub="${i}" tabindex="0" role="link">
-<div class="row"><span class="ficon">${I.folder}</span><button type="button" class="dots" data-subdots="${i}" aria-label="Subfolder options">${I.dots}</button></div>
-<div class="info"><h3>${esc(name)}</h3><div class="meta">${n ? entriesWord(n) : 'Empty'}</div></div><span class="chev">${I.chev}</span></div>`;
-  };
-
-  const entryCard = (e, showSub) => `<div class="card entry${selecting ? ' selectable' : ''}${picked.has(e.id) ? ' picked' : ''}" data-id="${e.id}">
-<div class="row"><span class="badge">${esc(BADGE[e.lang] || 'Txt')}</span><span class="date">${fmtDate(e.ts)}</span>
-${selecting ? `<span class="chk" aria-hidden="true">${I.check}</span>` : `<button type="button" class="dots" data-dots="${e.id}" aria-label="More options">${I.dots}</button>`}</div>
-<h3>${esc(e.title)}</h3>
-<div class="meta">${plural(e.lines, 'line')}${e.shotCount ? ' · ' + plural(e.shotCount, 'screenshot') : ''}${e.solutions > 1 ? ' · ' + plural(e.solutions, 'solution') : ''}${showSub && e.sub ? ` · <span class="subchip">${I.folder}${esc(e.sub)}</span>` : ''}</div>
-${e.tags.length ? `<div class="tags">${e.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
-${
-  selecting
-    ? ''
-    : `<div class="actions"><a class="btn btn-light btn-small" href="#/f/${fid}/e/${e.id}">Open</a>
-<a class="btn btn-light btn-small" href="#/f/${fid}/edit/${e.id}">${I.edit}Edit</a>
-${e.solutions > 1 ? '' : `<button class="btn btn-small" data-copy="${e.id}">${I.copy}Copy </button>`}</div>`
-}</div>`;
-
-  function draw() {
-    closeMenu();
-    const q = $('#q').value.trim().toLowerCase();
-    const subs = tg.listSubs(fid, entries);
-    if (cur !== null && !subs.some((s) => s.toLowerCase() === cur.toLowerCase()) && !entries.some((e) => inSub(e, cur))) cur = null;
-    S.curSub[fid] = cur;
-
-    const back = $('#backlink');
-    back.innerHTML = cur !== null ? `${I.back}${esc(folder.name)}` : `${I.back}All folders`;
-    back.onclick = (ev) => {
-      if (cur === null) return;
-      ev.preventDefault();
-      cur = null;
-      picked.clear();
-      draw();
-    };
-    $('#ftitle').textContent = cur !== null ? cur : folder.name;
-    $('#count').textContent =
-      cur !== null
-        ? `Subfolder of ${folder.name}.`
-        : `${entriesWord(entries.length)}${subs.length ? ' · ' + plural(subs.length, 'subfolder') : ''}. Stored in a private Telegram channel.`;
-    $('#newsub').hidden = cur !== null;
-    const addLink = $('.head-btns a.btn');
-    addLink.href = `#/f/${fid}/new`;
-
-    visible = q ? entries.filter((e) => matches(e, q)) : cur === null ? entries.filter((e) => !e.sub) : entries.filter((e) => inSub(e, cur));
-
-    let html = '';
-    const showSubCards = !q && cur === null && subs.length > 0;
-    if (!entries.length && !subs.length) {
-      $('#out').innerHTML = `<div class="empty">Nothing here yet. Tap “Add entry” to save your first code, or “Upload code” to add code files.</div>`;
-      syncSel();
-      return;
-    }
-    if (showSubCards) html += `<h2 class="section-title">Subfolders</h2><div class="grid">${subs.map(subCard).join('')}</div>`;
-    if (visible.length) {
-      if (showSubCards) html += `<h2 class="section-title">Entries</h2>`;
-      html += `<div class="grid">${visible.map((e) => entryCard(e, !!q)).join('')}</div>`;
-    } else if (q) {
-      html += `<div class="empty">No entries match “${esc(q)}”.</div>`;
-    } else if (cur !== null) {
-      html += `<div class="empty">This subfolder is empty. Select entries in the folder and move them here, or tap “Add entry”.</div>`;
-    }
-    $('#out').innerHTML = html;
-
-    // subfolder cards
-    $('#out').querySelectorAll('.subcard').forEach((c) => {
-      const name = subs[+c.dataset.sub];
-      const go = () => {
-        cur = name;
-        picked.clear();
-        selecting = false;
-        $('#q').value = '';
-        draw();
-        window.scrollTo(0, 0);
-      };
-      c.onclick = (ev) => {
-        if (ev.target.closest('button')) return;
-        go();
-      };
-      c.onkeydown = (ev) => {
-        if (ev.target === c && (ev.key === 'Enter' || ev.key === ' ')) {
-          ev.preventDefault();
-          go();
-        }
-      };
-      $('[data-subdots]', c).onclick = (ev) => {
-        ev.stopPropagation();
-        subMenu(ev.currentTarget, name);
-      };
-    });
-
-    // entry cards: the whole card opens the entry, or toggles the tick in select mode
-    $('#out').querySelectorAll('.entry').forEach((c) => {
-      const e = entries.find((x) => x.id === c.dataset.id);
-      if (!e) return;
-      const act = () => {
-        if (selecting) {
-          if (picked.has(e.id)) picked.delete(e.id);
-          else picked.add(e.id);
-          c.classList.toggle('picked', picked.has(e.id));
-          syncSel();
-        } else {
-          location.hash = `#/f/${fid}/e/${e.id}`;
-        }
-      };
-      c.tabIndex = 0;
-      c.setAttribute('role', selecting ? 'checkbox' : 'link');
-      if (selecting) c.setAttribute('aria-checked', picked.has(e.id) ? 'true' : 'false');
-      c.onclick = (ev) => {
-        if (!selecting && ev.target.closest('a,button')) return;
-        act();
-      };
-      c.onkeydown = (ev) => {
-        if (ev.target === c && (ev.key === 'Enter' || ev.key === ' ')) {
-          ev.preventDefault();
-          act();
-        }
-      };
-      const dots = $('[data-dots]', c);
-      if (dots)
-        dots.onclick = (ev) => {
-          ev.stopPropagation();
-          openMenu(ev.currentTarget, [
-            { label: 'Open', icon: I.ext, fn: () => (location.hash = `#/f/${fid}/e/${e.id}`) },
-            { label: 'Edit', icon: I.edit, fn: () => (location.hash = `#/f/${fid}/edit/${e.id}`) },
-            ...(e.solutions > 1 ? [] : [{ label: 'Copy code', icon: I.copy, fn: () => copyEntry(e) }]),
-            { label: 'Download', icon: I.download, fn: async () => downloadToast(await downloadEntries([e]), 1) },
-            { label: 'Move to subfolder', icon: I.folder, fn: () => moveFlow([e]) },
-            {
-              label: 'Select',
-              icon: I.check,
-              fn: () => {
-                selecting = true;
-                picked.add(e.id);
-                draw();
-              },
-            },
-            { label: 'Move to Bin', icon: I.trash, danger: true, fn: () => deleteOne(e) },
-          ]);
-        };
-    });
-
-    $('#out').querySelectorAll('[data-copy]').forEach((b) => {
-      b.onclick = () => copyEntry(entries.find((x) => x.id === b.dataset.copy));
-    });
-    syncSel();
-  }
-
-  $('#q').oninput = () => {
-    loadCodes().then(draw);
-    draw();
-  };
-  $('#selbtn').onclick = () => setSelecting(!selecting);
-  $('#selcancel').onclick = () => setSelecting(false);
-  $('#selall').onclick = () => {
-    if (picked.size && picked.size === visible.length) picked.clear();
-    else visible.forEach((e) => picked.add(e.id));
-    draw();
-  };
-  $('#selmove').onclick = () => moveFlow(entries.filter((e) => picked.has(e.id)));
-  $('#seldl').onclick = async () => {
-    const list = entries.filter((e) => picked.has(e.id));
-    if (!list.length) return;
-    const btn = $('#seldl');
-    btn.disabled = true;
-    toast(list.length === 1 ? 'Preparing download…' : `Preparing ${list.length} files…`, 0);
-    const ok = await downloadEntries(list);
-    downloadToast(ok, list.length);
-    btn.disabled = !picked.size;
-  };
-  // Delete: moves every ticked entry to the Bin (nothing is lost, the Bin can restore them)
-  $('#seldel').onclick = async () => {
-    const list = entries.filter((e) => picked.has(e.id));
-    if (!list.length) return;
-    const ok = await modal({
-      title: list.length === 1 ? 'Move 1 entry to the Bin?' : `Move ${list.length} entries to the Bin?`,
-      text: 'Nothing is deleted yet. You can restore them from the Bin any time.',
-      confirm: 'Move to Bin',
-    });
-    if (!ok) return;
-    let n = 0;
-    let bad = 0;
-    for (const e of list) {
-      toast(`Moving ${++n} of ${list.length}…`, 0);
-      try {
-        await tg.binEntry(folder, e);
-        entries.splice(entries.indexOf(e), 1);
-        picked.delete(e.id);
-      } catch (err) {
-        bad++;
-      }
-    }
-    folder.count = entries.length;
-    if (gone) return;
-    toast(bad ? `Moved ${list.length - bad} of ${list.length}. ${bad} could not be moved.` : 'Moved to the Bin');
-    if (!bad) {
-      selecting = false;
-      picked.clear();
-    }
-    draw();
-  };
-  $('#upcode').onclick = () => $('#codepick').click();
-  $('#codepick').onchange = (ev) => {
-    const picks = [...ev.target.files];
-    ev.target.value = '';
-    importCode(picks);
-  };
-  // drag code files onto the page (computers)
-  const shell = $('.shell');
-  const hasFiles = (ev) => [...(ev.dataTransfer?.types || [])].includes('Files');
-  shell.ondragover = (ev) => {
-    if (!hasFiles(ev)) return;
-    ev.preventDefault();
-    shell.classList.add('dragging');
-  };
-  shell.ondragleave = (ev) => {
-    if (!shell.contains(ev.relatedTarget)) shell.classList.remove('dragging');
-  };
-  shell.ondrop = (ev) => {
-    if (!hasFiles(ev)) return;
-    ev.preventDefault();
-    shell.classList.remove('dragging');
-    importCode(ev.dataTransfer.files);
-  };
-  $('#newsub').onclick = async () => {
-    const name = tg.cleanSub(
-      await modal({ title: 'New subfolder', text: 'It appears in this folder once something is saved in it.', input: true, placeholder: 'e.g. Lab 3', confirm: 'Create' })
-    );
-    if (!name) return;
-    tg.addLocalSub(fid, name);
-    toast('Subfolder created');
-    draw();
-  };
-  draw();
-
-  if (entryId) {
-    const entry = entries.find((e) => e.id === entryId);
-    if (entry) openViewer(folder, entry);
-  }
-}
-
-/* ================= BIN ================= */
-
-// Deleted folders and entries wait here. Restore puts them back; "Delete forever" is the only
-// place in the app that really deletes something from Telegram.
-async function renderBin() {
-  app.innerHTML = `<div class="shell">${header()}
-<a class="back" href="#/">${I.back}All folders</a>
-<div class="head-row"><div><h1 class="title">Bin</h1>
-<p class="sub">Deleted folders and entries wait here. Restore puts them back exactly as they were. Delete forever cannot be undone.</p></div>
-<div class="head-btns"><button class="btn btn-light danger" id="emptybin" hidden>${I.trash}Empty Bin</button></div></div>
-<div id="out"><div class="loading">Loading the Bin…</div></div></div>`;
-  bindShared(app);
-  let gone = false;
-  S.cleanup = () => {
-    gone = true;
-  };
-
-  try {
-    await ensureFolders();
-  } catch (e) {
-    $('#out').innerHTML = `<div class="empty">Could not load your folders. ${esc(tg.friendlyError(e))}<br/><button class="link-btn" id="retry">Try again</button></div>`;
-    $('#retry').onclick = renderBin;
-    return;
-  }
-
-  let loading = true;
-  let progress = 'Checking your folders for deleted entries…';
-  let failed = 0;
-  let busy = false;
-
-  const binEntries = () => {
-    const out = [];
-    for (const f of S.folders) for (const e of tg.binEntriesOf(f.id) || []) out.push({ f, e });
-    return out.sort((a, b) => b.e.deletedAt - a.e.deletedAt);
-  };
-
-  const binFolderCard = (f) => `<div class="card folder bin-card">
-<div class="row"><span class="ficon">${I.folder}</span><span class="badge">Folder</span></div>
-<div class="info"><h3>${esc(f.name)}</h3><div class="meta">Everything inside it is kept</div></div>
-<div class="actions"><button class="btn btn-small" data-act="rf" data-f="${f.id}">Restore</button>
-<button class="btn btn-light btn-small danger" data-act="df" data-f="${f.id}">Delete forever</button></div></div>`;
-
-  const binEntryCard = ({ f, e }) => `<div class="card entry bin-card">
-<div class="row"><span class="badge">${esc(BADGE[e.lang] || 'Txt')}</span><span class="date">Deleted ${fmtDate(e.deletedAt)}</span></div>
-<h3>${esc(e.title)}</h3>
-<div class="meta">${esc(f.name)} · ${plural(e.lines, 'line')}${e.shotCount ? ' · ' + plural(e.shotCount, 'screenshot') : ''}</div>
-<div class="actions"><button class="btn btn-small" data-act="re" data-f="${f.id}" data-e="${e.id}">Restore</button>
-<button class="btn btn-light btn-small danger" data-act="de" data-f="${f.id}" data-e="${e.id}">Delete forever</button></div></div>`;
-
-  const draw = () => {
-    const out = $('#out');
-    if (gone || !out) return;
-    const folders = tg.getBinFolders();
-    const entries = binEntries();
-    $('#emptybin').hidden = !(folders.length || entries.length);
-    let html = '';
-    if (folders.length) html += `<h2 class="section-title">Folders</h2><div class="grid">${folders.map(binFolderCard).join('')}</div>`;
-    if (entries.length) html += `<h2 class="section-title">Entries</h2><div class="grid">${entries.map(binEntryCard).join('')}</div>`;
-    if (loading) html += `<div class="loading">${esc(progress)}</div>`;
-    else {
-      if (!folders.length && !entries.length) html = `<div class="empty">The Bin is empty. Folders and entries you delete show up here.</div>`;
-      if (failed) html += `<div class="empty">Could not check ${plural(failed, 'folder')} for deleted entries. Open the Bin again to retry.</div>`;
-    }
-    out.innerHTML = html;
-  };
-
-  const run = async (work) => {
-    if (busy) return;
-    busy = true;
-    try {
-      await work();
-    } catch (err) {
-      toast(tg.friendlyError(err));
-    } finally {
-      busy = false;
-      draw();
-    }
-  };
-
-  const findBinEntry = (fid, id) => (tg.binEntriesOf(fid) || []).find((e) => e.id === id);
-
-  $('#out').onclick = (ev) => {
-    const b = ev.target.closest('button[data-act]');
-    if (!b || busy) return;
-    const act = b.dataset.act;
-
-    if (act === 'rf' || act === 'df') {
-      const f = tg.getBinFolders().find((x) => x.id === b.dataset.f);
-      if (!f) return;
-      if (act === 'rf')
-        return run(async () => {
-          toast('Restoring folder…', 0);
-          const r = await tg.restoreFolder(f);
-          S.folders = [r, ...S.folders.filter((x) => x.id !== r.id)];
-          toast('Folder restored');
-        });
-      return run(async () => {
-        const typed = await modal({
-          title: `Delete “${f.name}” forever?`,
-          text: 'This permanently deletes the Telegram channel and every entry inside it. It cannot be recovered. Type the folder name to confirm.',
-          input: true,
-          placeholder: f.name,
-          confirm: 'Delete forever',
-        });
-        if (typed === null) return;
-        if (typed.toLowerCase() !== f.name.trim().toLowerCase()) return toast('That is not the folder name. Nothing was deleted.');
-        toast('Deleting…', 0);
-        await tg.deleteFolder(f);
-        toast('Folder deleted forever');
-      });
-    }
-
-    const f = S.folders.find((x) => x.id === b.dataset.f);
-    const e = f && findBinEntry(f.id, b.dataset.e);
-    if (!e) return;
-    if (act === 're')
-      return run(async () => {
-        toast('Restoring entry…', 0);
-        await tg.restoreEntry(f, e);
-        const list = S.entries[f.id];
-        if (list) {
-          list.push(e);
-          list.sort((a, c) => c.ts - a.ts);
-          f.count = list.length;
-        } else f.count += 1;
-        toast('Entry restored');
-      });
-    if (act === 'de')
-      return run(async () => {
-        const ok = await modal({ title: 'Delete this entry forever?', text: 'It is removed from your Telegram channel and cannot be recovered.', confirm: 'Delete forever' });
-        if (!ok) return;
-        toast('Deleting…', 0);
-        await tg.deleteEntry(f, e);
-        toast('Entry deleted forever');
-      });
-  };
-
-  $('#emptybin').onclick = () =>
-    run(async () => {
-      const folders = [...tg.getBinFolders()];
-      const entries = binEntries();
-      const typed = await modal({
-        title: 'Empty the Bin?',
-        text: `This permanently deletes ${plural(folders.length, 'folder')} and ${plural(entries.length, 'entry').replace('entrys', 'entries')} from Telegram. It cannot be undone. Type “empty” to confirm.`,
-        input: true,
-        placeholder: 'empty',
-        confirm: 'Delete forever',
-      });
-      if (typed === null) return;
-      if (typed.toLowerCase() !== 'empty') return toast('Nothing was deleted.');
-      let bad = 0;
-      let n = 0;
-      const total = folders.length + entries.length;
-      for (const { f, e } of entries) {
-        toast(`Deleting ${++n} of ${total}…`, 0);
-        try {
-          await tg.deleteEntry(f, e);
-        } catch (err) {
-          bad++;
-        }
-      }
-      for (const f of folders) {
-        toast(`Deleting ${++n} of ${total}…`, 0);
-        try {
-          await tg.deleteFolder(f);
-        } catch (err) {
-          bad++;
-        }
-      }
-      toast(bad ? `Deleted ${total - bad} of ${total}. Some could not be deleted.` : 'The Bin is empty');
-    });
-
-  draw();
-
-  // Entries live inside each folder's messages, so every folder is read once (and kept for later).
-  const todo = S.folders.filter((f) => !S.entries[f.id]);
-  let n = 0;
-  for (const f of todo) {
-    if (gone) return;
-    progress = `Checking your folders for deleted entries… ${++n} of ${todo.length}`;
-    draw();
-    try {
-      S.entries[f.id] = await tg.loadEntries(f);
-    } catch (e) {
-      failed++;
-    }
-  }
-  loading = false;
-  draw();
-}
-
-/* ================= VIEWER (full screen) ================= */
-
-async function openViewer(folder, entry) {
-  const v = document.createElement('div');
-  v.className = 'viewer';
-  const links = entry.links || [];
-  const hasSide = !!entry.question || entry.shots.length > 0 || links.length > 0;
-  const sideLabel = [entry.question ? 'Question' : '', entry.shots.length ? 'images' : '', links.length ? 'links' : '']
-    .filter(Boolean)
-    .join(' & ')
-    .replace(/^./, (c) => c.toUpperCase());
-  v.innerHTML = `<div class="v-head"><span class="ficon">${I.folder}</span>
-<div class="v-title"><b>${esc(entry.title)}</b><small>${esc(folder.name)} · ${fmtDate(entry.ts)}</small></div>
-<span class="v-lang">${esc(entry.lang)}</span>
-<div class="v-btns">
-${hasSide ? `<button class="vbtn" data-side>${sideLabel}</button>` : ''}
-<button class="vbtn sq" data-minus aria-label="Smaller text">A−</button>
-<button class="vbtn sq" data-plus aria-label="Bigger text">A+</button>
-<button class="vbtn primary grow" data-copyall>${I.copy}<span>Copy </span></button>
-<button class="vbtn sq" data-dl aria-label="Download code file">${I.download}</button>
-<button class="vbtn sq" data-edit aria-label="Edit entry">${I.edit}</button>
-<button class="vbtn sq" data-del aria-label="Move entry to the Bin" title="Move to the Bin">${I.trash}</button>
-<button class="vbtn sq" data-close aria-label="Close">${I.x}</button></div></div>
-<div class="v-sols" id="vsols" hidden></div>
-<div class="v-body"><div class="v-code" id="vcode"><div class="loading" style="color:#a8bbd0">Loading code…</div></div>
-<aside class="v-side" id="vside" hidden></aside></div>`;
-  document.body.appendChild(v);
-  document.body.style.overflow = 'hidden';
-
-  let size = Number(localStorage.getItem('cv_code_size')) || 15;
-  const applySize = () => {
-    v.style.setProperty('--code-size', size + 'px');
-    localStorage.setItem('cv_code_size', String(size));
-  };
-  applySize();
-  $('[data-minus]', v).onclick = () => ((size = Math.max(10, size - 1)), applySize());
-  $('[data-plus]', v).onclick = () => ((size = Math.min(30, size + 1)), applySize());
-  $('[data-close]', v).onclick = () => (location.hash = `#/f/${folder.id}`);
-  const onKey = (e) => e.key === 'Escape' && (location.hash = `#/f/${folder.id}`);
-  document.addEventListener('keydown', onKey);
-  v.cleanup = () => {
-    document.removeEventListener('keydown', onKey);
-    document.body.style.overflow = '';
-  };
-
-  $('[data-edit]', v).onclick = () => (location.hash = `#/f/${folder.id}/edit/${entry.id}`);
-  $('[data-dl]', v).onclick = async () => downloadToast(await downloadEntries([entry]), 1);
-
-  $('[data-del]', v).onclick = async () => {
-    const ok = await modal({ title: 'Move this entry to the Bin?', text: 'You can restore it from the Bin any time.', confirm: 'Move to Bin' });
-    if (!ok) return;
-    try {
-      toast('Moving to the Bin…', 0);
-      await tg.binEntry(folder, entry);
-      S.entries[folder.id] = S.entries[folder.id].filter((e) => e.id !== entry.id);
-      folder.count = S.entries[folder.id].length;
-      toast('Moved to the Bin');
-      location.hash = `#/f/${folder.id}`;
-    } catch (e) {
-      toast(tg.friendlyError(e));
-    }
-  };
-
-  const side = $('#vside', v);
-  const sideBtn = $('[data-side]', v);
-  if (sideBtn) {
-    let built = false;
-    sideBtn.onclick = async () => {
-      side.hidden = !side.hidden;
-      if (side.hidden || built) return;
-      built = true;
-      side.innerHTML =
-        (entry.question ? `<h4>Question</h4><p>${esc(entry.question)}</p>` : '') +
-        (links.length
-          ? `<h4>Links</h4><div class="v-links">${links
-              .map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`)
-              .join('')}</div>`
-          : '') +
-        (entry.shots.length ? `<h4>Screenshots</h4>${entry.shots.map(() => '<img alt="Screenshot" />').join('')}` : '');
-      const imgs = side.querySelectorAll('img');
-      entry.shots.forEach(async (m, i) => {
-        try {
-          imgs[i].src = await tg.getShotUrl(m);
-        } catch (e) {
-          imgs[i].alt = 'Could not load this image';
-        }
-      });
-    };
-    if ((entry.question || links.length) && window.innerWidth > 900) sideBtn.click();
-  }
-
-  let curSol = 0; // which solution is on screen
-  $('[data-copyall]', v).onclick = async () => {
-    try {
-      const i = curSol;
-      const ok = await copyText(tg.getCode(entry).then((c) => splitSolutions(c)[i] ?? ''));
-      toast(ok ? 'All code copied' : 'Could not copy. Press and hold on the code to select it.');
-    } catch (err) {
-      toast('Could not read this code. ' + tg.friendlyError(err));
-    }
-  };
-
-  try {
-    const sols = splitSolutions(await tg.getCode(entry));
-    const showSol = (i) => {
-      curSol = i;
-      const lines = highlightLines(sols[i], entry.lang);
-      $('#vcode', v).innerHTML = lines
-        .map((html, n) => `<div class="ln"><span class="no">${n + 1}</span><span class="tx">${html || ' '}</span></div>`)
-        .join('');
-      $('#vcode', v).scrollTop = 0;
-      v.querySelectorAll('[data-sol]').forEach((b) => b.classList.toggle('on', +b.dataset.sol === i));
-    };
-    if (sols.length > 1) {
-      const bar = $('#vsols', v);
-      bar.hidden = false;
-      bar.innerHTML = sols.map((_, i) => `<button type="button" class="vsol" data-sol="${i}">Solution ${i + 1}</button>`).join('');
-      bar.querySelectorAll('[data-sol]').forEach((b) => (b.onclick = () => showSol(+b.dataset.sol)));
-    }
-    showSol(0);
-  } catch (e) {
-    $('#vcode', v).innerHTML = `<div class="loading" style="color:#f3b3ad">Could not load this code. ${esc(tg.friendlyError(e))}</div>`;
-  }
-}
-
-
-/* ---------- subfolder select used by the New and Edit forms ---------- */
-
-/* ---------- several solutions in the New and Edit forms ---------- */
-
-const SOLUTION_BOX_HTML = (placeholder = '') =>
-  `<div class="sol-bar" id="solbar"></div>
-<textarea class="code-in" id="c" spellcheck="false" autocapitalize="off" autocomplete="off" ${placeholder ? `placeholder="${esc(placeholder)}"` : ''}></textarea>`;
-
-// One code box that switches between "Solution 1", "Solution 2" ... Returns { get() }, which gives
-// the non-empty solutions joined into the single string that is saved.
-function bindSolutions(initial) {
-  const sols = initial.slice();
-  let cur = 0;
-  const ta = $('#c');
-  const bar = $('#solbar');
-  ta.value = sols[0];
-
-  const draw = () => {
-    bar.innerHTML =
-      sols.map((_, i) => `<button type="button" class="sol-tab${i === cur ? ' on' : ''}" data-i="${i}">Solution ${i + 1}</button>`).join('') +
-      '<button type="button" class="sol-add" data-add>+ Add solution</button>' +
-      (sols.length > 1 ? `<button type="button" class="sol-rm" data-rm>Remove solution ${cur + 1}</button>` : '');
-    bar.querySelectorAll('[data-i]').forEach((b) => {
-      b.onclick = () => {
-        sols[cur] = ta.value;
-        cur = +b.dataset.i;
-        ta.value = sols[cur];
-        draw();
-      };
-    });
-    $('[data-add]', bar).onclick = () => {
-      sols[cur] = ta.value;
-      sols.push('');
-      cur = sols.length - 1;
-      ta.value = '';
-      draw();
-      ta.focus();
-    };
-    const rm = $('[data-rm]', bar);
-    if (rm) {
-      rm.onclick = async () => {
-        if (sols[cur].trim() && !(await modal({ title: `Remove solution ${cur + 1}?`, text: 'Its code will be removed when you save.', confirm: 'Remove' }))) return;
-        sols.splice(cur, 1);
-        cur = Math.min(cur, sols.length - 1);
-        ta.value = sols[cur];
-        draw();
-      };
-    }
-  };
-  draw();
-
-  return {
-    get() {
-      sols[cur] = ta.value;
-      const list = sols.map((s) => s.replace(/\r\n/g, '\n')).filter((s) => s.trim());
-      return list.length ? joinSolutions(list) : '';
-    },
-  };
-}
-
-function subSelectHtml(fid, entries, selected) {
-  const subs = tg.listSubs(fid, entries);
-  if (selected && !subs.some((s) => s.toLowerCase() === selected.toLowerCase())) subs.push(selected);
-  return `<option value="">No subfolder</option>${subs
-    .map((s) => `<option value="${esc(s)}" ${s.toLowerCase() === (selected || '').toLowerCase() ? 'selected' : ''}>${esc(s)}</option>`)
-    .join('')}<option value="${NEW_SUB}">+ New subfolder…</option>`;
-}
-
-function bindSubSelect(sel) {
-  let last = sel.value;
-  sel.onchange = async () => {
-    if (sel.value !== NEW_SUB) {
-      last = sel.value;
-      return;
-    }
-    const name = tg.cleanSub(await modal({ title: 'New subfolder', input: true, placeholder: 'e.g. Lab 3', confirm: 'Create' }));
-    if (!name) {
-      sel.value = last;
-      return;
-    }
-    let opt = [...sel.options].find((o) => o.value.toLowerCase() === name.toLowerCase());
-    if (!opt) {
-      opt = new Option(name, name);
-      sel.insertBefore(opt, sel.options[sel.options.length - 1]);
-    }
-    sel.value = opt.value;
-    last = sel.value;
-  };
-}
-
-/* ================= NEW ENTRY ================= */
-
-async function renderNew(fid) {
-  await ensureFolders().catch(() => {});
-  const folder = (S.folders || []).find((f) => f.id === fid);
-  if (!folder) {
-    location.hash = '#/';
-    return;
-  }
-  const files = [];
-  if (!S.entries[fid]) {
-    // The form must open even when Telegram is slow: wait at most 8 seconds for the subfolder list.
-    try {
-      await Promise.race([
-        tg.loadEntries(folder).then((list) => {
-          S.entries[fid] = list;
-        }),
-        new Promise((r) => setTimeout(r, 8000)),
-      ]);
-    } catch (e) {
-      /* the subfolder list will just be empty */
-    }
-  }
-
-  app.innerHTML = `<div class="shell">${header()}
-<a class="back" href="#/f/${fid}">${I.back}${esc(folder.name)}</a>
-<h1 class="title" style="margin-top:0">New entry</h1>
-<p class="sub">It will be saved in your ${esc(folder.name)} channel. The date and time are added for you.</p>
-<form class="card form-card" id="form">
-<div class="block"><label class="lbl" for="t">Title</label><input class="in" id="t" maxlength="120" placeholder="e.g. Check whether a number is prime" required /></div>
-<div class="block"><label class="lbl" for="q">Question <span>(optional)</span></label><textarea class="ta" id="q" placeholder="Paste the full question from your lab sheet or assignment"></textarea></div>
-<div class="block"><label class="lbl" for="lk">Links <span>(optional, one per line, e.g. the Toph problem page)</span></label><textarea class="ta" id="lk" rows="2" style="min-height:72px" placeholder="https://toph.co/p/..."></textarea></div>
-<div class="block two">
-<div><label class="lbl" for="l">Language</label><select class="sel" id="l">${tg.LANGUAGES.map((l) => `<option>${esc(l)}</option>`).join('')}</select></div>
-<div><label class="lbl" for="g">Tags <span>(optional, separate with commas)</span></label><input class="in" id="g" placeholder="e.g. loops, week 3, lab 2" /></div>
-</div>
-<div class="block"><label class="lbl" for="sf">Subfolder <span>(optional)</span></label><select class="sel" id="sf">${subSelectHtml(fid, S.entries[fid], (S.curSub || {})[fid] || '')}</select></div>
-<div class="block"><label class="lbl">Screenshots <span>(optional)</span></label>
-<div class="drop" id="drop"><span class="ui">${I.up}</span>
-<div class="txt"><b>Drop images here, or paste with Ctrl+V</b><small>Images are shrunk before they are sent to Telegram.</small></div>
-<button type="button" class="btn btn-light btn-small" id="browse">Browse files</button>
-<input type="file" id="file" accept="image/*" multiple hidden /></div>
-<div class="thumbs" id="thumbs"></div></div>
-<div class="block"><label class="lbl" for="c">Code <span>(have more than one answer? use + Add solution)</span></label>
-${SOLUTION_BOX_HTML('Paste your code here. Indentation is kept exactly as you paste it.')}</div>
-<div class="form-foot"><small>Saving sends the code and your screenshots to the channel as one entry.</small>
-<div class="btns"><a class="btn btn-light" href="#/f/${fid}">Cancel</a><button class="btn" id="save">${I.check}Save to Telegram</button></div></div>
-</form></div>`;
-
-  const drawThumbs = () => {
-    $('#thumbs').innerHTML = files
-      .map((f, i) => `<div class="thumb"><img src="${f._url}" alt="" /><button type="button" data-rm="${i}" aria-label="Remove">×</button></div>`)
-      .join('');
-    $('#thumbs').querySelectorAll('[data-rm]').forEach((b) => {
-      b.onclick = () => {
-        URL.revokeObjectURL(files[+b.dataset.rm]._url);
-        files.splice(+b.dataset.rm, 1);
-        drawThumbs();
-      };
-    });
-  };
-  const addFiles = (list) => {
-    for (const f of list) {
-      if (!f.type.startsWith('image/')) continue;
-      if (files.length >= 9) {
-        toast('You can add up to 9 screenshots');
-        break;
-      }
-      f._url = URL.createObjectURL(f);
-      files.push(f);
-    }
-    drawThumbs();
-  };
-
-  const solutions = bindSolutions(['']);
-  bindSubSelect($('#sf'));
-  $('#browse').onclick = () => $('#file').click();
-  $('#file').onchange = (e) => {
-    addFiles([...e.target.files]);
-    e.target.value = '';
-  };
-  const drop = $('#drop');
-  ['dragenter', 'dragover'].forEach((ev) =>
-    drop.addEventListener(ev, (e) => {
-      e.preventDefault();
-      drop.classList.add('over');
-    })
-  );
-  ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove('over')));
-  drop.addEventListener('drop', (e) => {
-    e.preventDefault();
-    addFiles([...e.dataTransfer.files]);
-  });
-  const onPaste = (e) => {
-    const imgs = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
-    if (imgs.length) {
-      e.preventDefault();
-      addFiles(imgs);
-    }
-  };
-  document.addEventListener('paste', onPaste);
-  S.cleanup = () => {
-    document.removeEventListener('paste', onPaste);
-    files.forEach((f) => URL.revokeObjectURL(f._url));
-  };
-
-  $('#c').addEventListener('keydown', (e) => {
-    if (e.key === 'Tab') {
-      e.preventDefault();
-      const t = e.target;
-      const s = t.selectionStart;
-      t.value = t.value.slice(0, s) + '    ' + t.value.slice(t.selectionEnd);
-      t.selectionStart = t.selectionEnd = s + 4;
-    }
-  });
-
-  $('#form').onsubmit = async (e) => {
-    e.preventDefault();
-    const code = solutions.get();
-    const title = $('#t').value.trim();
-    if (!title || !code.trim()) return toast('Add a title and some code first');
-    const btn = $('#save');
-    btn.disabled = true;
-    btn.textContent = 'Saving…';
-    try {
-      await tg.addEntry(folder, {
-        title,
-        question: $('#q').value,
-        links: $('#lk').value,
-        lang: $('#l').value,
-        tags: $('#g').value.split(',').map((s) => s.trim()).filter(Boolean),
-        files,
-        code,
-        sub: $('#sf').value,
-        onStatus: (t) => (btn.textContent = t),
-      });
-      if ($('#sf').value) tg.addLocalSub(fid, $('#sf').value);
-      delete S.entries[fid];
-      toast('Saved to Telegram');
-      location.hash = `#/f/${fid}`;
-    } catch (err) {
-      btn.disabled = false;
-      btn.innerHTML = `${I.check}Save to Telegram`;
-      toast(tg.friendlyError(err));
-    }
-  };
-}
-
-/* ================= EDIT ENTRY ================= */
-
-async function renderEdit(fid, entryId) {
-  await ensureFolders().catch(() => {});
-  const folder = (S.folders || []).find((f) => f.id === fid);
-  if (!folder) {
-    location.hash = '#/';
-    return;
-  }
-  app.innerHTML = `<div class="shell">${header()}<div class="loading">Loading entry…</div></div>`;
-
-  let entry, oldCode;
-  try {
-    if (!S.entries[fid]) S.entries[fid] = await tg.loadEntries(folder);
-    entry = S.entries[fid].find((e) => e.id === entryId);
-    if (entry) oldCode = await tg.getCode(entry);
-  } catch (e) {
-    toast(tg.friendlyError(e));
-  }
-  if (!entry || oldCode === undefined) {
-    location.hash = `#/f/${fid}`;
-    return;
-  }
-
-  const files = []; // new screenshots
-  const kept = entry.shots.map((m) => ({ m, url: '' })); // existing screenshots
-
-  app.innerHTML = `<div class="shell">${header()}
-<a class="back" href="#/f/${fid}/e/${entryId}">${I.back}Back to entry</a>
-<h1 class="title" style="margin-top:0">Edit entry</h1>
-<p class="sub">Changes are saved to the same message in your ${esc(folder.name)} channel.</p>
-<form class="card form-card" id="form">
-<div class="block"><label class="lbl" for="t">Title</label><input class="in" id="t" maxlength="120" required /></div>
-<div class="block"><label class="lbl" for="q">Question <span>(optional)</span></label><textarea class="ta" id="q"></textarea></div>
-<div class="block"><label class="lbl" for="lk">Links <span>(optional, one per line, e.g. the Toph problem page)</span></label><textarea class="ta" id="lk" rows="2" style="min-height:72px" placeholder="https://toph.co/p/..."></textarea></div>
-<div class="block two">
-<div><label class="lbl" for="l">Language</label><select class="sel" id="l">${tg.LANGUAGES.map((l) => `<option ${l === entry.lang ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
-<div><label class="lbl" for="g">Tags <span>(optional, separate with commas)</span></label><input class="in" id="g" /></div>
-</div>
-<div class="block"><label class="lbl" for="sf">Subfolder <span>(optional)</span></label><select class="sel" id="sf">${subSelectHtml(fid, S.entries[fid], entry.sub)}</select></div>
-<div class="block"><label class="lbl">Screenshots <span>(tap × to remove, or add more)</span></label>
-<div class="thumbs" id="thumbs"></div>
-<div class="drop" id="drop" style="margin-top:10px"><span class="ui">${I.up}</span>
-<div class="txt"><b>Add images</b><small>Images are shrunk before they are sent to Telegram.</small></div>
-<button type="button" class="btn btn-light btn-small" id="browse">Browse files</button>
-<input type="file" id="file" accept="image/*" multiple hidden /></div></div>
-<div class="block"><label class="lbl" for="c">Code <span>(have more than one answer? use + Add solution)</span></label>
-${SOLUTION_BOX_HTML()}</div>
-<div class="form-foot"><small>Saving updates this entry in Telegram.</small>
-<div class="btns"><a class="btn btn-light" href="#/f/${fid}/e/${entryId}">Cancel</a><button class="btn" id="save">${I.check}Save changes</button></div></div>
-</form></div>`;
-
-  // fill values through JS so nothing gets mangled by HTML parsing
-  $('#t').value = entry.title;
-  $('#q').value = entry.question;
-  $('#lk').value = (entry.links || []).join('\n');
-  $('#g').value = entry.tags.join(', ');
-  const solutions = bindSolutions(splitSolutions(oldCode));
-
-  const drawThumbs = () => {
-    $('#thumbs').innerHTML =
-      kept
-        .map(
-          (k, i) =>
-            `<div class="thumb">${k.url ? `<img src="${k.url}" alt="" />` : '<div class="loading">…</div>'}<button type="button" data-rk="${i}" aria-label="Remove">×</button></div>`
-        )
-        .join('') +
-      files
-        .map((f, i) => `<div class="thumb"><img src="${f._url}" alt="" /><button type="button" data-rn="${i}" aria-label="Remove">×</button></div>`)
-        .join('');
-    $('#thumbs').querySelectorAll('[data-rk]').forEach((b) => {
-      b.onclick = () => {
-        kept.splice(+b.dataset.rk, 1);
-        drawThumbs();
-      };
-    });
-    $('#thumbs').querySelectorAll('[data-rn]').forEach((b) => {
-      b.onclick = () => {
-        URL.revokeObjectURL(files[+b.dataset.rn]._url);
-        files.splice(+b.dataset.rn, 1);
-        drawThumbs();
-      };
-    });
-  };
-  drawThumbs();
-  kept.forEach(async (k) => {
-    try {
-      k.url = await tg.getShotUrl(k.m);
-    } catch (e) {
-      /* leave blank */
-    }
-    if ($('#thumbs')) drawThumbs();
-  });
-
-  const addFiles = (list) => {
-    for (const f of list) {
-      if (!f.type.startsWith('image/')) continue;
-      if (files.length + kept.length >= 9) {
-        toast('You can have up to 9 screenshots');
-        break;
-      }
-      f._url = URL.createObjectURL(f);
-      files.push(f);
-    }
-    drawThumbs();
-  };
-  bindSubSelect($('#sf'));
-  $('#browse').onclick = () => $('#file').click();
-  $('#file').onchange = (e) => {
-    addFiles([...e.target.files]);
-    e.target.value = '';
-  };
-  const onPaste = (e) => {
-    const imgs = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
-    if (imgs.length) {
-      e.preventDefault();
-      addFiles(imgs);
-    }
-  };
-  document.addEventListener('paste', onPaste);
-  S.cleanup = () => {
-    document.removeEventListener('paste', onPaste);
-    files.forEach((f) => URL.revokeObjectURL(f._url));
-    kept.forEach((k) => k.url && URL.revokeObjectURL(k.url));
-  };
-
-  $('#c').addEventListener('keydown', (e) => {
-    if (e.key === 'Tab') {
-      e.preventDefault();
-      const t = e.target;
-      const s = t.selectionStart;
-      t.value = t.value.slice(0, s) + '    ' + t.value.slice(t.selectionEnd);
-      t.selectionStart = t.selectionEnd = s + 4;
-    }
-  });
-
-  $('#form').onsubmit = async (e) => {
-    e.preventDefault();
-    const code = solutions.get();
-    const title = $('#t').value.trim();
-    if (!title || !code.trim()) return toast('Add a title and some code first');
-    const btn = $('#save');
-    btn.disabled = true;
-    btn.textContent = 'Saving…';
-    try {
-      await tg.editEntry(folder, entry, {
-        title,
-        question: $('#q').value,
-        links: $('#lk').value,
-        lang: $('#l').value,
-        tags: $('#g').value.split(',').map((s) => s.trim()).filter(Boolean),
-        code,
-        newFiles: files,
-        keepShotIds: kept.map((k) => k.m.id),
-        sub: $('#sf').value,
-        onStatus: (t) => (btn.textContent = t),
-      });
-      if ($('#sf').value) tg.addLocalSub(fid, $('#sf').value);
-      delete S.entries[fid];
-      toast('Changes saved to Telegram');
-      location.hash = `#/f/${fid}/e/${entryId}`;
-    } catch (err) {
-      if (err.partial) {
-        // the changes are saved, only some old items were not removed: reload and show the entry
-        delete S.entries[fid];
-        toast(err.message, 6000);
-        location.hash = `#/f/${fid}/e/${entryId}`;
-        return;
-      }
-      btn.disabled = false;
-      btn.innerHTML = `${I.check}Save changes`;
-      toast(tg.friendlyError(err));
-    }
-  };
-}
-
-/* ================= PIN LOCK ================= */
-
-function pinShell(icon, title, lead, body, error, cta, busy, extra = '') {
-  app.innerHTML = `<div class="login-wrap">
-<span class="ring r1"></span><span class="ring r2"></span><span class="ring r3"></span>
-<form class="login-card" id="pin-form" autocomplete="off">
-<div class="login-top brand"><span class="logo">${I.logo}</span>Telecloud</div>
-<div class="login-icon">${icon}</div>
-<h1>${title}</h1><p class="lead">${lead}</p>
-${body}
-<div class="err" id="pin-err" ${error ? '' : 'hidden'}>${esc(error)}</div>
-<button class="btn btn-full" id="go" ${busy ? 'disabled' : ''} style="height:54px;border-radius:18px">${busy ? 'Please wait…' : cta}</button>
-${extra}
-</form></div>`;
-  // digits only, and show or hide the PIN
-  app.querySelectorAll('input').forEach((inp) => {
-    inp.oninput = () => (inp.value = inp.value.replace(/\D/g, '').slice(0, 6));
-  });
-  const eye = $('[data-eye]', app);
-  if (eye)
-    eye.onclick = () => {
-      app.querySelectorAll('input').forEach((inp) => (inp.type = inp.type === 'password' ? 'text' : 'password'));
-    };
-}
-
-const pinField = (id, placeholder, eye = false, ac = 'off') =>
-  `<label class="field">${I.lock}<input id="${id}" type="password" inputmode="numeric" maxlength="6" placeholder="${placeholder}" autocomplete="${ac}" />${
-    eye ? `<button type="button" class="eye" data-eye aria-label="Show or hide">${I.eye}</button>` : ''
-  }</label>`;
-
-// Asks for a new 6-digit PIN. `save(pin)` stores it; if it throws, the error is shown and the person can retry.
-function askNewPin(save) {
-  return new Promise((resolve) => {
-    const draw = (error = '', busy = false) => {
-      pinShell(
-        I.lock,
-        'Create a 6-digit PIN',
-        'The PIN is saved, scrambled, in a private channel in your own Telegram, so the same PIN works on all your devices. It also locks Telecloud on this device. It cannot be recovered, but you can reset it with a Telegram login code.',
-        pinField('p1', 'New PIN', true, 'new-password') + pinField('p2', 'Repeat PIN', false, 'new-password'),
-        error,
-        'Save PIN',
-        busy
-      );
-      if (!busy) $('#p1').focus();
-      $('#pin-form').onsubmit = async (e) => {
-        e.preventDefault();
-        if (busy) return;
-        const a = $('#p1').value;
-        const b = $('#p2').value;
-        if (!/^\d{6}$/.test(a)) return draw('The PIN must be exactly 6 digits.');
-        if (a !== b) return draw('The two PINs do not match.');
-        draw('', true);
-        try {
-          await save(a);
-          resolve(true);
-        } catch (err) {
-          console.error('saving the PIN failed', err);
-          draw('Could not save the PIN. ' + tg.friendlyError(err));
-        }
-      };
-    };
-    draw();
-  });
-}
-
-const fmtWait = (ms) => {
-  const s = Math.ceil(ms / 1000);
-  return s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s` : `${s} s`;
-};
-
-// Generic "enter your PIN" screen with the wrong-PIN limit.
-// Resolves { ok: true, pin } | { wiped: true } | { forgot: true }
-function askPinScreen({ lead, status, check, forgot }) {
-  return new Promise((resolve) => {
-    let timer = null;
-    const finish = (v) => {
-      clearInterval(timer);
-      resolve(v);
-    };
-    const draw = (error = '', busy = false) => {
-      clearInterval(timer);
-      const st = status();
-      const waitMs = Math.max(0, st.until - Date.now());
-      const waiting = waitMs > 0;
-      pinShell(
-        I.lock,
-        'Enter your PIN',
-        lead,
-        pinField('p1', '6-digit PIN', true, 'current-password'),
-        waiting ? '' : error || (st.fails ? `Wrong PIN tries so far: ${st.fails}. After ${st.left} more you are signed out.` : ''),
-        waiting ? 'Locked' : 'Unlock',
-        busy,
-        `<div style="margin-top:12px"><button type="button" class="link-btn" data-forgot>Forgot PIN?</button></div>`
-      );
-      const err = $('#pin-err');
-      const go = $('#go');
-      const input = $('#p1');
-      if (waiting) {
-        input.disabled = true;
-        go.disabled = true;
-        const tick = () => {
-          const left = st.until - Date.now();
-          if (left <= 0) return draw();
-          err.hidden = false;
-          err.textContent = `Too many wrong tries. Try again in ${fmtWait(left)}. ${st.left} tries left before you are signed out.`;
-        };
-        tick();
-        timer = setInterval(tick, 1000);
-      } else if (!busy) input.focus();
-
-      $('[data-forgot]').onclick = async () => {
-        const ok = await modal({ title: forgot.title, text: forgot.text, confirm: forgot.confirm });
-        if (ok) finish({ forgot: true });
-      };
-
-      $('#pin-form').onsubmit = async (e) => {
-        e.preventDefault();
-        if (busy || waiting) return;
-        const pin = input.value;
-        if (!/^\d{6}$/.test(pin)) return draw('Enter all 6 digits.');
-        draw('', true);
-        const r = await check(pin);
-        if (r.ok) return finish({ ok: true, pin });
-        if (r.wiped) return finish({ wiped: true });
-        draw('Wrong PIN.');
-      };
-    };
-    draw();
-  });
-}
-
-// Opening the app: the PIN unlocks the login saved on this device.
-// Resolves true when unlocked, false when the saved login was removed (forgot PIN or too many tries).
-async function askUnlock() {
-  const r = await askPinScreen({
-    lead: 'Telecloud is locked. Type your 6-digit PIN to continue.',
-    status: () => tg.lockStatus('local'),
-    check: (pin) => tg.unlock(pin),
-    forgot: {
-      title: 'Forgot your PIN?',
-      text: 'The PIN cannot be recovered. This removes the saved login from this device. Telegram then sends you a login code, and after you enter it you create a new PIN. Your folders and code stay safe in Telegram.',
-      confirm: 'Continue',
-    },
-  });
-  if (r.ok) return true;
-  if (r.wiped) L.error = 'Too many wrong PINs. For your safety the saved login was removed. Please sign in again.';
-  else {
-    tg.resetLock();
-    S.forgot = true; // after the login code, ask for a NEW pin
-  }
-  return false;
-}
-
-// Right after a Telegram login: check the PIN saved in your Telegram, or create it.
-// Returns true when done, false when the person was signed out (L.error says why).
-async function ensurePin() {
-  try {
-    if (tg.isUnlocked()) {
-      await tg.saveLogin(); // the PIN was entered earlier in this session (login had expired)
-      return true;
-    }
-    app.innerHTML = `<div class="login-wrap"><div class="loading">Checking your PIN…</div></div>`;
-    let remote;
-    for (;;) {
-      try {
-        remote = await tg.getRemotePin();
-        break;
-      } catch (e) {
-        await modal({ title: 'Could not check your PIN', text: tg.friendlyError(e), confirm: 'Try again', noCancel: true });
-        app.innerHTML = `<div class="login-wrap"><div class="loading">Checking your PIN…</div></div>`;
-      }
-    }
-
-    const forgot = S.forgot;
-    S.forgot = false;
-    if (remote.rec && !forgot) {
-      const r = await askPinScreen({
-        lead: 'Enter the PIN saved in your Telegram to finish signing in.',
-        status: () => tg.lockStatus('remote'),
-        check: (pin) => tg.verifyRemotePin(pin, remote.rec),
-        forgot: {
-          title: 'Forgot your PIN?',
-          text: 'You just signed in with a Telegram login code, so you can create a new PIN now. It replaces the old PIN on all your devices.',
-          confirm: 'Create new PIN',
-        },
-      });
-      if (r.wiped) {
-        L.error = 'Too many wrong PINs. You were signed out. Please sign in again.';
-        await tg.signOut();
-        return false;
-      }
-      if (r.ok) {
-        await tg.setPin(r.pin); // encrypt the login on this device with the same PIN
-        return true;
-      }
-      // r.forgot: fall through and create a new PIN
-    }
-
-    await askNewPin(async (pin) => {
-      await tg.saveRemotePin(pin, remote); // creates the private channel the first time
-      await tg.setPin(pin);
-    });
-    return true;
-  } catch (e) {
-    console.error('ensurePin failed', e);
-    L.error = tg.friendlyError(e);
-    await tg.signOut().catch(() => {});
-    return false;
-  }
-}
-
-/* ================= ROUTER ================= */
-
-function route() {
-  document.querySelectorAll('.viewer').forEach((v) => {
-    v.cleanup?.();
-    v.remove();
-  });
-  document.body.style.overflow = '';
-  if (S.cleanup) {
-    S.cleanup();
-    S.cleanup = null;
-  }
-  if (!S.authed) return renderLogin();
-  const p = location.hash.replace(/^#\/?/, '').split('/');
-  if (p[0] === 'profile') return renderProfile();
-  if (p[0] === 'bin') return renderBin();
-  if (p[0] === 'f' && p[1]) {
-    if (p[2] === 'new') return renderNew(p[1]);
-    if (p[2] === 'edit' && p[3]) return renderEdit(p[1], p[3]);
-    return renderFolder(p[1], p[2] === 'e' ? p[3] : null);
-  }
-  renderHome();
-}
-
-window.addEventListener('hashchange', route);
-
-// Telegram's connection can die while the app is in the background or the internet drops.
-// Checking it as soon as the app is back means the next Save does not get stuck.
-let hiddenAt = 0;
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) hiddenAt = Date.now();
-  else if (S.authed && Date.now() - hiddenAt > 20000) tg.warmUp();
-});
-window.addEventListener('online', () => S.authed && tg.warmUp());
-
-(async function start() {
-  if (tg.hasSession()) {
-    if (tg.hasLockedLogin()) {
-      // a refresh keeps this tab unlocked; opening the app again asks for the PIN
-      if (!(await tg.autoUnlock()) && !(await askUnlock())) return route(); // login was removed, show the sign-in screen
-      app.innerHTML = `<div class="login-wrap"><div class="loading">Connecting to Telegram…</div></div>`;
-      S.authed = await tg.restore();
-    } else {
-      // a login saved before the PIN lock existed: connect, then create or check the PIN
-      app.innerHTML = `<div class="login-wrap"><div class="loading">Connecting to Telegram…</div></div>`;
-      S.authed = await tg.restore();
-      if (S.authed && !(await ensurePin())) S.authed = false;
-    }
-  }
-  else tg.wipePlainKeys(); // no login saved: do not leave keys from an older version lying around
-  route();
-})();
-
-// Offline-friendly shell and installable app (needed for the Android APK)
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
-}
+/* ---------- several solutions ---------- */
+.sol-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
+.sol-tab, .sol-add, .sol-rm { border: 0; cursor: pointer; border-radius: 999px; padding: 9px 16px; font-weight: 600; font-size: 14px; background: rgba(255, 255, 255, 0.6); color: #1d3a5a; }
+.sol-tab.on { background: #101a28; color: #fff; }
+.sol-add { background: transparent; border: 1.5px dashed #6f9bc4; color: #2a5d8f; }
+.sol-rm { background: transparent; color: #b3402f; margin-left: auto; }
+.v-sols { display: flex; gap: 8px; padding: 10px calc(20px + env(safe-area-inset-right)) 0 calc(20px + env(safe-area-inset-left)); overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.v-sols[hidden] { display: none; }
+.vsol { flex: none; border: 0; cursor: pointer; border-radius: 999px; padding: 9px 16px; font-weight: 600; background: rgba(255, 255, 255, 0.13); color: #fff; }
+.vsol:hover { background: rgba(255, 255, 255, 0.2); }
+.vsol.on { background: #fff; color: #0e1a24; }
+@media (max-width: 700px) { .sol-tab, .sol-add, .sol-rm { padding: 11px 16px; } }
+
+/* ---------- Bin ---------- */
+.bin-card { cursor: default; }
+.bin-card .actions { display: flex; gap: 10px; margin-top: 18px; }
+.bin-card .actions .btn { flex: 1 1 0; min-width: 0; padding-left: 10px; padding-right: 10px; white-space: nowrap; }
+.bin-card .btn.danger { color: #b3261e; }
+.folder.bin-card { min-height: 0; }
+.folder.bin-card:hover { transform: none; }
+.head-btns a.btn[href="#/bin"] { flex-basis: calc(50% - 5px); }
+
+/* ---------- upload code ---------- */
+.selbar .btn.danger { color: #b3261e; }
+.shell.dragging { outline: 3px dashed var(--blue); outline-offset: -8px; border-radius: 24px; }
+@media (max-width: 700px) { .head-btns a.btn { flex-basis: calc(50% - 5px); } }
