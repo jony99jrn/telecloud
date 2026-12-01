@@ -56,8 +56,69 @@ function prefixOf(title) {
   return null;
 }
 
-const qText = (id, q) => `${TAGS.question[0]}${id}\n${q}`;
+// A question is stored as one or more messages. Telegram allows about 4,096 characters in one
+// message, so a long question (for example a Toph contest passage) is cut into parts:
+//   part 1: "#tcq <id>\n<text>"      part 2: "#tcq <id>~2\n<text>"      part 3: "#tcq <id>~3\n<text>" ...
+// Older versions only ever wrote part 1, so old entries keep working unchanged.
+const Q_CHUNK = 3800; // characters per message, a little under Telegram's limit to leave room for the tag
+const Q_MAX_PARTS = 40; // about 150,000 characters in total
+
+const qHead = (id, i) => (i === 0 ? id : `${id}~${i + 1}`);
+const qPartText = (id, i, text) => `${TAGS.question[0]}${qHead(id, i)}\n${text}`;
+
+/** Cuts a long question into parts that fit in one message each. Cuts happen at a line break (or a
+ *  space) so words stay whole. The parts are joined again with "\n" when the entry is loaded. */
+export function splitQuestion(q) {
+  let rest = String(q || '').replace(/\r\n/g, '\n').trim();
+  const parts = [];
+  while (rest.length > Q_CHUNK && parts.length < Q_MAX_PARTS - 1) {
+    let cut = rest.lastIndexOf('\n', Q_CHUNK);
+    if (cut < Q_CHUNK / 2) cut = rest.lastIndexOf(' ', Q_CHUNK);
+    if (cut < Q_CHUNK / 2) cut = Q_CHUNK; // no good place to cut: cut anywhere
+    parts.push(rest.slice(0, cut).trimEnd());
+    rest = rest.slice(cut).replace(/^[ \n]/, '');
+  }
+  if (rest.trim()) parts.push(rest.slice(0, Q_CHUNK).trimEnd()); // last part (anything beyond the limit is dropped)
+  return parts;
+}
+
 const imgTag = (id) => `${TAGS.image[0]}${id}`;
+
+// Links (for example the Toph problem page) are saved in the entry's caption under the key "u".
+// A Telegram caption holds about 1,024 characters, so at most 5 links are kept, and if the caption
+// would get too long the last links are left out.
+export const MAX_LINKS = 5;
+const CAPTION_LIMIT = 1000;
+
+/** Turns what was typed (one link per line, or an array) into a clean list of http(s) links. */
+export function cleanLinks(input) {
+  const raw = Array.isArray(input) ? input : String(input || '').split(/\s+/);
+  const out = [];
+  for (let s of raw) {
+    s = String(s || '').trim();
+    if (!s) continue;
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s) && /^[^\s/]+\.[^\s/]+/.test(s)) s = 'https://' + s; // "toph.co/p/x" -> "https://toph.co/p/x"
+    try {
+      const u = new URL(s);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') continue;
+      if (s.length > 300) continue;
+      if (!out.includes(s)) out.push(s);
+    } catch (e) {
+      /* not a link: skipped */
+    }
+  }
+  return out.slice(0, MAX_LINKS);
+}
+
+/** The caption text "<tag>{json}" for an entry. Links are dropped from the end if it would be too long. */
+function captionOf(tag, meta) {
+  let links = meta.u || [];
+  for (;;) {
+    const text = tag + JSON.stringify({ ...meta, u: links.length ? links : undefined });
+    if (text.length <= CAPTION_LIMIT || !links.length) return text;
+    links = links.slice(0, -1);
+  }
+}
 
 export const LANGUAGES = ['C', 'C++', 'Java', 'Python', 'JavaScript', 'SQL', 'HTML/CSS', 'Other'];
 const EXT = { C: 'c', 'C++': 'cpp', Java: 'java', Python: 'py', JavaScript: 'js', SQL: 'sql', 'HTML/CSS': 'html', Other: 'txt' };
@@ -521,7 +582,7 @@ function belongs(m, id, kind) {
   }
   if (kind === 'question' || kind === 'any') {
     const r = afterTag(text, 'question');
-    if (r !== null && r.split('\n')[0].trim() === id) return true;
+    if (r !== null && r.split('\n')[0].trim().split('~')[0] === id) return true;
   }
   if (kind === 'image' || kind === 'any') {
     const r = afterTag(text, 'image');
@@ -727,6 +788,7 @@ function assemble(msgs, kinds, binned) {
           lang: meta.l || 'Other',
           tags: meta.g || [],
           sub: cleanSub(meta.d),
+          links: cleanLinks(meta.u),
           ts: meta.ts || m.date * 1000,
           lines: meta.n || 0,
           shotCount: meta.s || 0,
@@ -735,7 +797,8 @@ function assemble(msgs, kinds, binned) {
           codeMsg: m,
           msgIds: [m.id],
           question: '',
-          qMsgId: null,
+          qMsgId: null, // first part of the question (kept for older code)
+          qParts: [], // every part: { msgId, head, text }, in order
           shots: [],
           code: null,
         });
@@ -744,8 +807,11 @@ function assemble(msgs, kinds, binned) {
       }
     } else if (qBody !== null) {
       const nl = qBody.indexOf('\n');
-      const id = qBody.slice(0, nl === -1 ? undefined : nl).trim();
-      questions.set(id, { text: nl === -1 ? '' : qBody.slice(nl + 1), msgId: m.id });
+      const head = qBody.slice(0, nl === -1 ? undefined : nl).trim(); // "<id>" or "<id>~2" ...
+      const [id, n] = head.split('~');
+      const idx = n ? Math.max(0, Number(n) - 1) : 0;
+      if (!questions.has(id)) questions.set(id, []);
+      questions.get(id).push({ idx, head, text: nl === -1 ? '' : qBody.slice(nl + 1), msgId: m.id });
     } else if (m.photo) {
       const gid = m.groupedId ? String(m.groupedId) : null;
       let id = null;
@@ -758,12 +824,14 @@ function assemble(msgs, kinds, binned) {
     }
   }
 
-  for (const [id, q] of questions) {
+  for (const [id, parts] of questions) {
     const e = entries.get(id);
     if (e) {
-      e.question = q.text;
-      e.qMsgId = q.msgId;
-      e.msgIds.push(q.msgId);
+      parts.sort((a, b) => a.idx - b.idx); // messages arrive newest first, so put the parts in order
+      e.qParts = parts.map((p) => ({ msgId: p.msgId, head: p.head, text: p.text }));
+      e.question = parts.map((p) => p.text).join('\n');
+      e.qMsgId = parts[0].msgId;
+      for (const p of parts) e.msgIds.push(p.msgId);
     }
   }
   for (const p of photos) {
@@ -853,7 +921,8 @@ function metaOf(entry, sub, tag = TAGS.code[0], extra = {}) {
   if (entry.solutions > 1) meta.c = entry.solutions;
   const d = cleanSub(sub);
   if (d) meta.d = d;
-  return tag + JSON.stringify({ ...meta, ...extra });
+  if (entry.links && entry.links.length) meta.u = entry.links;
+  return captionOf(tag, { ...meta, ...extra });
 }
 
 /**
@@ -922,7 +991,7 @@ const sendShots = (ent, shots, caption, opts) =>
  * Saves a new entry. If any step fails, whatever was already sent for this entry is removed again,
  * so you never end up with half an entry. onStatus(text) is optional (shows waits on the button).
  */
-export async function addEntry(folder, { title, question, lang, tags, files, code, sub, onStatus }) {
+export async function addEntry(folder, { title, question, lang, tags, files, code, sub, links, onStatus }) {
   const id = rid();
   const ent = folder.entity;
   const meta = {
@@ -936,6 +1005,8 @@ export async function addEntry(folder, { title, question, lang, tags, files, cod
   };
   if (splitSolutions(code).length > 1) meta.c = splitSolutions(code).length;
   if (cleanSub(sub)) meta.d = cleanSub(sub);
+  const linkList = cleanLinks(links);
+  if (linkList.length) meta.u = linkList;
   const buf = Buffer.from(code, 'utf8');
   const name = `${slug(title)}.${EXT[lang] || 'txt'}`;
   const shots = await prepareShots(files);
@@ -945,16 +1016,23 @@ export async function addEntry(folder, { title, question, lang, tags, files, cod
       () =>
         client.sendFile(ent, {
           file: new CustomFile(name, buf.length, '', buf),
-          caption: TAGS.code[0] + JSON.stringify(meta),
+          caption: captionOf(TAGS.code[0], meta),
           forceDocument: true,
         }),
       { ms: UPLOAD_TIMEOUT, onStatus, alreadyDone: () => findRecent(ent, id, 'code') }
     );
-    if (question.trim()) {
-      await reliable(() => client.sendMessage(ent, { message: qText(id, question.trim().slice(0, 3900)) }), {
+    // a long question goes out as several messages, one after the other (part 1 first)
+    const sentQ = new Set();
+    const qParts = splitQuestion(question);
+    for (let i = 0; i < qParts.length; i++) {
+      const r = await reliable(() => client.sendMessage(ent, { message: qPartText(id, i, qParts[i]) }), {
         onStatus,
-        alreadyDone: () => findRecent(ent, id, 'question'),
+        alreadyDone: async () => {
+          const hits = await findRecent(ent, id, 'question', sentQ);
+          return hits && hits.find((m) => (afterTag(m.message, 'question') || '').split('\n')[0].trim() === qHead(id, i));
+        },
       });
+      for (const x of idsOf(r)) sentQ.add(x);
     }
     if (shots.length) {
       await sendShots(ent, shots, imgTag(id), { onStatus, alreadyDone: () => findRecent(ent, id, 'image') });
@@ -1004,11 +1082,12 @@ async function retag(folder, entry, toBin) {
         m.message = before;
       });
     }
-    if (entry.qMsgId) {
-      const before = (toBin ? TAGS.question[0] : TAGS.binQuestion[0]) + id + '\n' + entry.question;
-      const after = (toBin ? TAGS.binQuestion[0] : TAGS.question[0]) + id + '\n' + entry.question;
-      await edit({ message: entry.qMsgId, text: after });
-      done.push(() => edit({ message: entry.qMsgId, text: before }));
+    for (const p of entry.qParts || []) {
+      // every part of a long question changes its tag, each with its own undo
+      const before = (toBin ? TAGS.question[0] : TAGS.binQuestion[0]) + p.head + '\n' + p.text;
+      const after = (toBin ? TAGS.binQuestion[0] : TAGS.question[0]) + p.head + '\n' + p.text;
+      await edit({ message: p.msgId, text: after });
+      done.push(() => edit({ message: p.msgId, text: before }));
     }
     const before = entry.codeMsg.message;
     const after = toBin ? metaOf(entry, entry.sub, TAGS.binCode[0], { x: Date.now() }) : metaOf(entry, entry.sub);
@@ -1077,12 +1156,13 @@ async function safeEdit(entity, params) {
  * If step 1 or 2 fails, everything done so far is undone and the entry stays exactly as it was.
  * If only step 3 fails, your changes are saved and the error says so (err.partial = true).
  */
-export async function editEntry(folder, entry, { title, question, lang, tags, code, newFiles, keepShotIds, sub, onStatus }) {
+export async function editEntry(folder, entry, { title, question, lang, tags, code, newFiles, keepShotIds, sub, links, onStatus }) {
   const id = entry.id;
   const ent = folder.entity;
   const oldCode = await getCode(entry);
 
-  const q = question.trim().slice(0, 3900);
+  const qNew = splitQuestion(question); // the question as parts that fit in one message each
+  const qOld = entry.qParts || []; // the parts that are in Telegram now
   const keep = new Set(keepShotIds);
   const removed = entry.shots.filter((m) => !keep.has(m.id));
   const kept = entry.shots.filter((m) => keep.has(m.id));
@@ -1104,7 +1184,9 @@ export async function editEntry(folder, entry, { title, question, lang, tags, co
   if (splitSolutions(code).length > 1) meta.c = splitSolutions(code).length;
   const newSub = cleanSub(sub === undefined ? entry.sub : sub);
   if (newSub) meta.d = newSub;
-  const caption = TAGS.code[0] + JSON.stringify(meta);
+  const newLinks = links === undefined ? entry.links || [] : cleanLinks(links);
+  if (newLinks.length) meta.u = newLinks;
+  const caption = captionOf(TAGS.code[0], meta);
   const fileChanged = code !== oldCode || title !== entry.title || lang !== entry.lang;
 
   const created = []; // new messages: deleted again if something fails
@@ -1113,10 +1195,14 @@ export async function editEntry(folder, entry, { title, question, lang, tags, co
 
   try {
     // 1. add
-    if (!entry.qMsgId && q) {
-      const r = await reliable(() => client.sendMessage(ent, { message: qText(id, q) }), {
+    // new parts of the question (the question got longer, or there was none before)
+    for (let i = qOld.length; i < qNew.length; i++) {
+      const r = await reliable(() => client.sendMessage(ent, { message: qPartText(id, i, qNew[i]) }), {
         onStatus,
-        alreadyDone: () => findRecent(ent, id, 'question', before),
+        alreadyDone: async () => {
+          const hits = await findRecent(ent, id, 'question', new Set([...before, ...created]));
+          return hits && hits.find((m) => (afterTag(m.message, 'question') || '').split('\n')[0].trim() === qHead(id, i));
+        },
       });
       created.push(...idsOf(r));
     }
@@ -1126,9 +1212,12 @@ export async function editEntry(folder, entry, { title, question, lang, tags, co
     }
 
     // 2. change (each with its undo)
-    if (entry.qMsgId && q && q !== entry.question.trim()) {
-      await edit({ message: entry.qMsgId, text: qText(id, q) });
-      undo.push(() => edit({ message: entry.qMsgId, text: qText(id, entry.question) }));
+    // parts that exist both before and after: rewrite only the ones whose text changed
+    for (let i = 0; i < Math.min(qOld.length, qNew.length); i++) {
+      if (qNew[i] === qOld[i].text) continue;
+      const p = qOld[i];
+      await edit({ message: p.msgId, text: qPartText(id, i, qNew[i]) });
+      undo.push(() => edit({ message: p.msgId, text: qPartText(id, i, p.text) }));
     }
     // every remaining album must still carry the #tci caption (old #cvi captions are fine too)
     const groups = new Map();
@@ -1169,7 +1258,9 @@ export async function editEntry(folder, entry, { title, question, lang, tags, co
 
   // 3. delete (last, because it cannot be undone)
   try {
-    if (entry.qMsgId && !q) await reliable(() => client.deleteMessages(ent, [entry.qMsgId], { revoke: true }), { onStatus });
+    // parts that are no longer needed (the question got shorter, or was removed)
+    const extraQ = qOld.slice(qNew.length).map((p) => p.msgId);
+    if (extraQ.length) await reliable(() => client.deleteMessages(ent, extraQ, { revoke: true }), { onStatus });
     if (removed.length) await reliable(() => client.deleteMessages(ent, removed.map((m) => m.id), { revoke: true }), { onStatus });
   } catch (e) {
     const err = new Error('Your changes were saved, but some old items could not be removed. Open the entry and press Save again.');
