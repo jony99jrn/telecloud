@@ -628,6 +628,7 @@ function matches(e, q) {
     e.title.toLowerCase().includes(q) ||
     e.question.toLowerCase().includes(q) ||
     e.tags.some((t) => t.toLowerCase().includes(q)) ||
+    (e.links || []).some((u) => u.toLowerCase().includes(q)) ||
     (e.code || '').toLowerCase().includes(q)
   );
 }
@@ -1441,12 +1442,17 @@ async function renderBin() {
 async function openViewer(folder, entry) {
   const v = document.createElement('div');
   v.className = 'viewer';
-  const hasSide = !!entry.question || entry.shots.length > 0;
+  const links = entry.links || [];
+  const hasSide = !!entry.question || entry.shots.length > 0 || links.length > 0;
+  const sideLabel = [entry.question ? 'Question' : '', entry.shots.length ? 'images' : '', links.length ? 'links' : '']
+    .filter(Boolean)
+    .join(' & ')
+    .replace(/^./, (c) => c.toUpperCase());
   v.innerHTML = `<div class="v-head"><span class="ficon">${I.folder}</span>
 <div class="v-title"><b>${esc(entry.title)}</b><small>${esc(folder.name)} · ${fmtDate(entry.ts)}</small></div>
 <span class="v-lang">${esc(entry.lang)}</span>
 <div class="v-btns">
-${hasSide ? `<button class="vbtn" data-side>Question${entry.shots.length ? ' & images' : ''}</button>` : ''}
+${hasSide ? `<button class="vbtn" data-side>${sideLabel}</button>` : ''}
 <button class="vbtn sq" data-minus aria-label="Smaller text">A−</button>
 <button class="vbtn sq" data-plus aria-label="Bigger text">A+</button>
 <button class="vbtn primary grow" data-copyall>${I.copy}<span>Copy </span></button>
@@ -1504,6 +1510,11 @@ ${hasSide ? `<button class="vbtn" data-side>Question${entry.shots.length ? ' & i
       built = true;
       side.innerHTML =
         (entry.question ? `<h4>Question</h4><p>${esc(entry.question)}</p>` : '') +
+        (links.length
+          ? `<h4>Links</h4><div class="v-links">${links
+              .map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`)
+              .join('')}</div>`
+          : '') +
         (entry.shots.length ? `<h4>Screenshots</h4>${entry.shots.map(() => '<img alt="Screenshot" />').join('')}` : '');
       const imgs = side.querySelectorAll('img');
       entry.shots.forEach(async (m, i) => {
@@ -1514,7 +1525,7 @@ ${hasSide ? `<button class="vbtn" data-side>Question${entry.shots.length ? ' & i
         }
       });
     };
-    if (entry.question && window.innerWidth > 900) sideBtn.click();
+    if ((entry.question || links.length) && window.innerWidth > 900) sideBtn.click();
   }
 
   let curSol = 0; // which solution is on screen
@@ -1673,6 +1684,7 @@ async function renderNew(fid) {
 <form class="card form-card" id="form">
 <div class="block"><label class="lbl" for="t">Title</label><input class="in" id="t" maxlength="120" placeholder="e.g. Check whether a number is prime" required /></div>
 <div class="block"><label class="lbl" for="q">Question <span>(optional)</span></label><textarea class="ta" id="q" placeholder="Paste the full question from your lab sheet or assignment"></textarea></div>
+<div class="block"><label class="lbl" for="lk">Links <span>(optional, one per line, e.g. the Toph problem page)</span></label><textarea class="ta" id="lk" rows="2" style="min-height:72px" placeholder="https://toph.co/p/..."></textarea></div>
 <div class="block two">
 <div><label class="lbl" for="l">Language</label><select class="sel" id="l">${tg.LANGUAGES.map((l) => `<option>${esc(l)}</option>`).join('')}</select></div>
 <div><label class="lbl" for="g">Tags <span>(optional, separate with commas)</span></label><input class="in" id="g" placeholder="e.g. loops, week 3, lab 2" /></div>
@@ -1769,6 +1781,7 @@ ${SOLUTION_BOX_HTML('Paste your code here. Indentation is kept exactly as you pa
       await tg.addEntry(folder, {
         title,
         question: $('#q').value,
+        links: $('#lk').value,
         lang: $('#l').value,
         tags: $('#g').value.split(',').map((s) => s.trim()).filter(Boolean),
         files,
@@ -1822,6 +1835,7 @@ async function renderEdit(fid, entryId) {
 <form class="card form-card" id="form">
 <div class="block"><label class="lbl" for="t">Title</label><input class="in" id="t" maxlength="120" required /></div>
 <div class="block"><label class="lbl" for="q">Question <span>(optional)</span></label><textarea class="ta" id="q"></textarea></div>
+<div class="block"><label class="lbl" for="lk">Links <span>(optional, one per line, e.g. the Toph problem page)</span></label><textarea class="ta" id="lk" rows="2" style="min-height:72px" placeholder="https://toph.co/p/..."></textarea></div>
 <div class="block two">
 <div><label class="lbl" for="l">Language</label><select class="sel" id="l">${tg.LANGUAGES.map((l) => `<option ${l === entry.lang ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
 <div><label class="lbl" for="g">Tags <span>(optional, separate with commas)</span></label><input class="in" id="g" /></div>
@@ -1842,6 +1856,7 @@ ${SOLUTION_BOX_HTML()}</div>
   // fill values through JS so nothing gets mangled by HTML parsing
   $('#t').value = entry.title;
   $('#q').value = entry.question;
+  $('#lk').value = (entry.links || []).join('\n');
   $('#g').value = entry.tags.join(', ');
   const solutions = bindSolutions(splitSolutions(oldCode));
 
@@ -1934,6 +1949,7 @@ ${SOLUTION_BOX_HTML()}</div>
       await tg.editEntry(folder, entry, {
         title,
         question: $('#q').value,
+        links: $('#lk').value,
         lang: $('#l').value,
         tags: $('#g').value.split(',').map((s) => s.trim()).filter(Boolean),
         code,
