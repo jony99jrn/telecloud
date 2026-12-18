@@ -263,6 +263,8 @@ h1.title { font-size: clamp(34px, 5vw, 46px); letter-spacing: -0.03em; margin: 3
 .c-fn { color: #86e0b8; }
 .c-pre { color: #c7a3ff; }
 .v-side { width: min(420px, 42vw); overflow: auto; padding: 20px; background: rgba(255, 255, 255, 0.05); border-left: 1px solid rgba(255, 255, 255, 0.08); }
+.v-side-head { position: sticky; top: -20px; z-index: 2; display: flex; align-items: center; justify-content: space-between; margin: -20px -20px 14px; padding: 10px 20px; background: #12233a; border-bottom: 1px solid rgba(255, 255, 255, 0.08); font-weight: 700; font-size: 15px; }
+.v-side-head .vbtn { height: 40px; width: 40px; }
 .v-side h4 { margin: 0 0 8px; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: #8fa6bf; }
 .v-side p { white-space: pre-wrap; line-height: 1.6; margin: 0 0 22px; font-size: 15px; }
 .v-links { margin: 0 0 22px; }
@@ -356,6 +358,7 @@ h1.title { font-size: clamp(34px, 5vw, 46px); letter-spacing: -0.03em; margin: 3
   .v-body { flex-direction: column; }
   .v-code { line-height: 1.7; padding-top: 14px; }
   .v-side { width: auto; max-height: 42vh; max-height: 42dvh; border-left: 0; border-top: 1px solid rgba(255, 255, 255, 0.1); padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+  .v-side-head { top: -16px; margin: -16px -16px 12px; padding: 8px 16px; }
   .ln .no { width: 2.8em; padding-right: 0.8em; }
 
   /* modals become bottom sheets on phones */
