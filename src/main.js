@@ -1509,6 +1509,7 @@ ${hasSide ? `<button class="vbtn" data-side>${sideLabel}</button>` : ''}
       if (side.hidden || built) return;
       built = true;
       side.innerHTML =
+        `<div class="v-side-head"><span>${esc(sideLabel)}</span><button type="button" class="vbtn sq" data-side-close aria-label="Close ${esc(sideLabel.toLowerCase())}">${I.x}</button></div>` +
         (entry.question ? `<h4>Question</h4><p>${esc(entry.question)}</p>` : '') +
         (links.length
           ? `<h4>Links</h4><div class="v-links">${links
@@ -1516,6 +1517,7 @@ ${hasSide ? `<button class="vbtn" data-side>${sideLabel}</button>` : ''}
               .join('')}</div>`
           : '') +
         (entry.shots.length ? `<h4>Screenshots</h4>${entry.shots.map(() => '<img alt="Screenshot" />').join('')}` : '');
+      $('[data-side-close]', side).onclick = () => (side.hidden = true);
       const imgs = side.querySelectorAll('img');
       entry.shots.forEach(async (m, i) => {
         try {
