@@ -15,7 +15,7 @@
 
 **Telecloud** is a lightweight web app that turns your own Telegram account into a free, private vault for your coursework code. Create folders and subfolders, save code files with the question and screenshots, and find everything again later from any browser, or from the Android app. Nothing is stored on a third-party server.
 
-🔗 **Live app:** [telecloud-jrn.vercel.app](https://telecloud-jrn.vercel.app)  
+🔗 **Live app:** [telecloude.vercel.app](https://telecloude.vercel.app)  
 📲 **Android app:** [download Telecloud.apk](https://github.com/jony99jrn/telecloud/releases/latest/download/Telecloud.apk) (also on the [Releases](https://github.com/jony99jrn/telecloud/releases) page)
 
 ---
